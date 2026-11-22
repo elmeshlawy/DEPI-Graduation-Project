@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - SwapIt Admin Portal</title>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Bootstrap 5 CSS -->
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <!-- Bootstrap Icons CDN -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <!-- SwapIt Custom Theme -->
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="bg-light">
+    <div class="admin-wrapper">
+        <!-- Fixed Left Sidebar -->
+        <aside class="admin-sidebar shadow">
+            <div class="sidebar-brand">
+                <i class="bi bi-shield-lock-fill text-warning fs-4"></i>
+                <div>
+                    <div class="lh-1">SwapIt</div>
+                    <span class="badge bg-danger" style="font-size: 0.65rem;">ADMIN PANEL</span>
+                </div>
+            </div>
+
+            <ul class="sidebar-nav">
+                <li class="nav-item">
+                    <a class="nav-link" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
+                        <i class="bi bi-speedometer2"></i> Dashboard
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" asp-area="Admin" asp-controller="Orders" asp-action="Index">
+                        <i class="bi bi-cart-check"></i> Orders
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" asp-area="Admin" asp-controller="Categories" asp-action="Index">
+                        <i class="bi bi-grid-3x3-gap"></i> Categories
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" asp-area="Admin" asp-controller="Settings" asp-action="Fees">
+                        <i class="bi bi-currency-dollar"></i> Fee Settings
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" asp-area="Admin" asp-controller="Users" asp-action="Index">
+                        <i class="bi bi-people"></i> Users
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" asp-area="Admin" asp-controller="Listings" asp-action="Index">
+                        <i class="bi bi-collection"></i> Listings
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" asp-area="Admin" asp-controller="Reports" asp-action="Revenue">
+                        <i class="bi bi-graph-up"></i> Revenue Reports
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" asp-area="Admin" asp-controller="Reports" asp-action="Moderation">
+                        <i class="bi bi-shield-exclamation"></i> Moderation Reports
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" asp-area="Admin" asp-controller="AuditLog" asp-action="Index">
+                        <i class="bi bi-journal-text"></i> Audit Log
+                    </a>
+                </li>
+            </ul>
+
+            <div class="p-3 border-top border-secondary border-opacity-25 mt-auto">
+                <a asp-area="" asp-controller="Home" asp-action="Index" class="btn btn-outline-light btn-sm w-100">
+                    <i class="bi bi-box-arrow-up-right me-1"></i> Public Website
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <div class="admin-content-wrapper">
+            <!-- Topbar -->
+            <header class="admin-topbar sticky-top shadow-xs">
+                <div class="d-flex align-items-center gap-3">
+                    <button class="btn btn-light d-lg-none" id="adminSidebarToggle" type="button" aria-label="Toggle navigation">
+                        <i class="bi bi-list fs-4"></i>
+                    </button>
+                    <!-- Breadcrumbs -->
+                    <nav aria-label="breadcrumb">
+                        <ol class="breadcrumb mb-0 small">
+                            <li class="breadcrumb-item"><a asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Admin</a></li>
+                            @if (ViewData["BreadcrumbCurrent"] != null)
+                            {
+                                <li class="breadcrumb-item active" aria-current="page">@ViewData["BreadcrumbCurrent"]</li>
+                            }
+                            else
+                            {
+                                <li class="breadcrumb-item active" aria-current="page">@ViewData["Title"]</li>
+                            }
+                        </ol>
+                    </nav>
+                </div>
+
+                <div class="d-flex align-items-center gap-3">
+                    <div class="d-none d-sm-flex align-items-center gap-2">
+                        <div class="avatar-placeholder rounded-circle bg-teal text-white d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; background-color: var(--primary-teal);">
+                            <i class="bi bi-person-fill small"></i>
+                        </div>
+                        <span class="small fw-semibold text-dark">@(User.Identity?.Name ?? "Administrator")</span>
+                    </div>
+
+                    <!-- Logout Button (Must be POST form) -->
+                    <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-outline-danger btn-sm" title="Log out of admin session">
+                            <i class="bi bi-box-arrow-right me-1"></i><span class="d-none d-sm-inline">Logout</span>
+                        </button>
+                    </form>
+                </div>
+            </header>
+
+            <!-- Admin Body & Flash Messages -->
+            <main class="admin-body">
+                @await Html.PartialAsync("_FlashMessages")
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    <!-- Global Reusable Confirm Modal -->
+    @await Html.PartialAsync("_ConfirmModal")
+
+    <!-- Scripts -->
+    <script src="~/lib/jquery/dist/jquery.min.js" nonce="@Context.Items["CspNonce"]"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" nonce="@Context.Items["CspNonce"]"></script>
+    <script src="~/js/site.js" asp-append-version="true" nonce="@Context.Items["CspNonce"]"></script>
+    <script src="~/js/admin.js" asp-append-version="true" nonce="@Context.Items["CspNonce"]"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

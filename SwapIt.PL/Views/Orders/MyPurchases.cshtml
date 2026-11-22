@@ -1,0 +1,86 @@
+@model SwapIt.PL.ViewModels.MyPurchasesViewModel
+@{
+    ViewData["Title"] = "My Purchases";
+}
+
+<div class="container py-5">
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">My Purchases</h2>
+            <p class="text-muted small mb-0">Track and manage all orders you've placed as a buyer on SwapIt.</p>
+        </div>
+        <a asp-controller="Listings" asp-action="Index" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-grid me-1"></i> Browse Marketplace
+        </a>
+    </div>
+
+    @if (Model.Orders != null && Model.Orders.Any())
+    {
+        <div class="row g-3">
+            @foreach (var order in Model.Orders)
+            {
+                var img = !string.IsNullOrEmpty(order.CoverImagePath) ? order.CoverImagePath : "/images/placeholder.svg";
+
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm rounded-3 p-3 bg-white">
+                        <div class="row align-items-center g-3">
+                            <!-- Image -->
+                            <div class="col-auto">
+                                <a asp-controller="Orders" asp-action="Details" asp-route-id="@order.OrderId" class="d-block rounded-2 overflow-hidden" style="width: 90px; height: 80px;">
+                                    <img src="@img" alt="@order.TitleSnapshot" class="w-100 h-100 object-fit-cover" />
+                                </a>
+                            </div>
+
+                            <!-- Details -->
+                            <div class="col">
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <span class="fw-bold text-dark font-monospace">#@order.OrderNumber</span>
+                                    @await Html.PartialAsync("_StatusBadge", order.Status)
+                                    @await Html.PartialAsync("_StatusBadge", order.PaymentStatus)
+                                </div>
+
+                                <h5 class="fw-bold mb-1">
+                                    <a asp-controller="Orders" asp-action="Details" asp-route-id="@order.OrderId" class="text-dark text-decoration-none">
+                                        @order.TitleSnapshot
+                                    </a>
+                                </h5>
+
+                                <div class="d-flex flex-wrap align-items-center gap-3 text-muted small">
+                                    <span>Total: <strong class="text-teal" style="color: var(--primary-teal);">EGP @order.TotalPaid.ToString("N0")</strong></span>
+                                    <span><i class="bi bi-calendar3 me-1"></i>@order.CreatedAt.ToString("MMM dd, yyyy")</span>
+                                    @if (!string.IsNullOrEmpty(order.TrackingNumber))
+                                    {
+                                        <span class="text-dark">
+                                            <i class="bi bi-truck me-1 text-teal"></i>@order.CourierName: <strong>@order.TrackingNumber</strong>
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+
+                            <!-- Action -->
+                            <div class="col-12 col-md-auto text-md-end">
+                                <a asp-controller="Orders" asp-action="Details" asp-route-id="@order.OrderId" class="btn btn-sm btn-primary px-3">
+                                    View Details <i class="bi bi-chevron-right ms-1"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @await Html.PartialAsync("_Pagination", Model.Pagination)
+    }
+    else
+    {
+        @await Html.PartialAsync("_EmptyState", new SwapIt.PL.ViewModels.EmptyStateViewModel
+        {
+            Icon = "bi-bag",
+            Title = "You haven't bought anything yet",
+            Message = "Explore thousands of quality pre-loved items for sale across Egypt with simulated buyer protection.",
+            ActionText = "Start Shopping",
+            ActionController = "Listings",
+            ActionAction = "Index"
+        })
+    }
+</div>

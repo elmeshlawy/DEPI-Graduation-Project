@@ -1,0 +1,119 @@
+@model SwapIt.PL.ViewModels.Admin.AdminFeeSettingsViewModel
+@{
+    ViewData["Title"] = "Fee Settings";
+    ViewData["BreadcrumbCurrent"] = "Platform Fee Settings";
+}
+
+<div class="container-fluid py-2">
+    <!-- Header -->
+    <div class="mb-4">
+        <h1 class="h3 fw-bold text-dark mb-1">Platform Fee Settings</h1>
+        <p class="text-muted small mb-0">Configure transactional commissions, swap platform charges, and standardized courier shipping fees.</p>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-8 col-xl-7">
+            <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+                <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
+                    <span class="fw-bold text-dark fs-6">
+                        <i class="bi bi-sliders text-teal me-2"></i>Monetization & Delivery Parameters
+                    </span>
+                    <span class="badge bg-teal-subtle text-teal">System Configuration</span>
+                </div>
+                <div class="card-body p-4">
+                    <form asp-area="Admin" asp-controller="Settings" asp-action="Fees" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" asp-for="Id" />
+
+                        <!-- Swap Fee Per Party -->
+                        <div class="mb-4">
+                            <label asp-for="SwapFeePerParty" class="form-label fw-semibold text-dark"></label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light text-muted">EGP</span>
+                                <input asp-for="SwapFeePerParty" type="number" step="0.5" min="0" max="10000" class="form-control" />
+                            </div>
+                            <span asp-validation-for="SwapFeePerParty" class="text-danger small"></span>
+                            <div class="form-text small">
+                                Flat platform fee charged to <strong>both parties</strong> participating in a successful item swap order.
+                            </div>
+                        </div>
+
+                        <!-- Sale Commission Percent -->
+                        <div class="mb-4">
+                            <label asp-for="SaleCommissionPercent" class="form-label fw-semibold text-dark"></label>
+                            <div class="input-group">
+                                <input asp-for="SaleCommissionPercent" type="number" step="0.1" min="0" max="100" class="form-control" />
+                                <span class="input-group-text bg-light text-muted">%</span>
+                            </div>
+                            <span asp-validation-for="SaleCommissionPercent" class="text-danger small"></span>
+                            <div class="form-text small">
+                                Percentage deducted from the seller's gross item price upon completion of a sale transaction.
+                            </div>
+                        </div>
+
+                        <!-- Courier Shipping Fee -->
+                        <div class="mb-4">
+                            <label asp-for="ShippingFee" class="form-label fw-semibold text-dark"></label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light text-muted">EGP</span>
+                                <input asp-for="ShippingFee" type="number" step="1" min="0" max="10000" class="form-control" />
+                            </div>
+                            <span asp-validation-for="ShippingFee" class="text-danger small"></span>
+                            <div class="form-text small">
+                                Default domestic courier shipping charge applied per delivery consignment.
+                            </div>
+                        </div>
+
+                        <!-- Last Updated Info -->
+                        <div class="p-3 rounded-3 bg-light border mb-4">
+                            <div class="d-flex align-items-center gap-2 small text-muted">
+                                <i class="bi bi-clock-history fs-5 text-teal"></i>
+                                <div>
+                                    <span>Last updated: <strong>@Model.UpdatedAt.ToString("MMMM dd, yyyy - hh:mm tt")</strong></span>
+                                    @if (!string.IsNullOrEmpty(Model.UpdatedByAdminName))
+                                    {
+                                        <span> by <strong>@Model.UpdatedByAdminName</strong></span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Submit Button -->
+                        <div class="d-flex justify-content-end pt-2 border-top">
+                            <button type="submit" class="btn btn-teal shadow-xs px-4">
+                                <i class="bi bi-check2-circle me-1"></i> Save Fee Settings
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Explanatory Guidelines Card -->
+        <div class="col-lg-4 col-xl-5">
+            <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-info-circle text-teal me-2"></i>Policy Guidelines
+                    </h2>
+                </div>
+                <div class="card-body p-4">
+                    <h3 class="h6 fw-bold text-dark">How Fee Changes Apply</h3>
+                    <p class="small text-muted">
+                        Changes to fee settings apply immediately to newly placed orders and accepted swap proposals. 
+                        Existing in-flight orders preserve their captured snapshot fees to prevent billing discrepancies.
+                    </p>
+
+                    <h3 class="h6 fw-bold text-dark mt-4">Audit Trail</h3>
+                    <p class="small text-muted mb-0">
+                        Every fee adjustment is recorded automatically in the Admin Audit Log with the timestamp and administrator identity.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScripts" />
+}

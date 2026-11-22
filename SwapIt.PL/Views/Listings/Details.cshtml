@@ -1,0 +1,334 @@
+@model SwapIt.PL.ViewModels.ListingDetailsViewModel
+@{
+    ViewData["Title"] = Model.Listing.Title;
+    var listing = Model.Listing;
+    var images = listing.ListingImages?.OrderBy(i => i.SortOrder).ToList() ?? new List<SwapIt.DAL.Models.ListingImage>();
+    var primaryImage = images.FirstOrDefault(i => i.IsCover)?.ImagePath 
+                       ?? images.FirstOrDefault()?.ImagePath 
+                       ?? "/images/placeholder.svg";
+
+    var isInactiveOrClosed = listing.Status != SwapIt.DAL.Models.Enums.ListingStatus.Active;
+}
+
+<div class="container py-4">
+    <!-- Breadcrumbs -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small">
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Home</a></li>
+            <li class="breadcrumb-item"><a asp-controller="Listings" asp-action="Index">Listings</a></li>
+            <li class="breadcrumb-item active text-truncate" style="max-width: 250px;" aria-current="page">@listing.Title</li>
+        </ol>
+    </nav>
+
+    <!-- Main Listing Detail Row -->
+    <div class="row g-4 mb-5">
+        <!-- Left: Image Gallery -->
+        <div class="col-12 col-lg-7">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden position-relative">
+                <!-- Status Ribbon if not Active -->
+                @if (listing.Status == SwapIt.DAL.Models.Enums.ListingStatus.Reserved)
+                {
+                    <div class="status-ribbon ribbon-reserved" style="left: -2rem; top: 1.5rem; width: 10rem;">Reserved</div>
+                }
+                else if (listing.Status == SwapIt.DAL.Models.Enums.ListingStatus.Sold)
+                {
+                    <div class="status-ribbon ribbon-sold" style="left: -2rem; top: 1.5rem; width: 10rem;">Sold</div>
+                }
+                else if (listing.Status == SwapIt.DAL.Models.Enums.ListingStatus.Swapped)
+                {
+                    <div class="status-ribbon ribbon-swapped" style="left: -2rem; top: 1.5rem; width: 10rem;">Swapped</div>
+                }
+
+                <!-- Main Gallery Image Container -->
+                <div class="gallery-main">
+                    <img id="mainGalleryImage" src="@primaryImage" alt="@listing.Title" />
+                </div>
+
+                <!-- Thumbnails Bar (if more than 1 image) -->
+                @if (images.Count > 1)
+                {
+                    <div class="p-3 bg-white border-top">
+                        <div class="gallery-thumbs">
+                            @for (int i = 0; i < images.Count; i++)
+                            {
+                                var img = images[i];
+                                <div class="thumb-item @(img.ImagePath == primaryImage ? "active" : "")" data-full-src="@img.ImagePath">
+                                    <img src="@img.ImagePath" alt="@listing.Title thumbnail @(i + 1)" />
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- Description Card -->
+            <div class="card border-0 shadow-sm rounded-4 p-4 mt-4 bg-white">
+                <h5 class="fw-bold mb-3">Item Description</h5>
+                <div class="text-muted lh-base" style="white-space: pre-line; word-break: break-word;">
+                    @listing.Description
+                </div>
+
+                <hr class="my-4 text-muted opacity-25">
+
+                <!-- Listing Metadata Specs -->
+                <div class="row g-3 small">
+                    <div class="col-6 col-sm-4">
+                        <div class="text-muted">Item Condition</div>
+                        <div class="fw-bold text-dark">@listing.Condition.ToString()</div>
+                    </div>
+                    <div class="col-6 col-sm-4">
+                        <div class="text-muted">Governorate</div>
+                        <div class="fw-bold text-dark">
+                            <i class="bi bi-geo-alt-fill text-teal me-1" style="color: var(--primary-teal);"></i>@listing.Governorate
+                        </div>
+                    </div>
+                    <div class="col-6 col-sm-4">
+                        <div class="text-muted">Date Listed</div>
+                        <div class="fw-bold text-dark">@listing.CreatedAt.ToString("MMM dd, yyyy")</div>
+                    </div>
+                    <div class="col-6 col-sm-4">
+                        <div class="text-muted">Listing ID</div>
+                        <div class="fw-bold text-dark">#LST-@listing.Id</div>
+                    </div>
+                    <div class="col-6 col-sm-4">
+                        <div class="text-muted">Status</div>
+                        <div>@await Html.PartialAsync("_StatusBadge", listing.Status)</div>
+                    </div>
+                    <div class="col-6 col-sm-4">
+                        <div class="text-muted">Deal Type</div>
+                        <div>@await Html.PartialAsync("_TypeBadge", listing.ListingType)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Actions, Price, Swap Preferences, Owner Box -->
+        <div class="col-12 col-lg-5">
+            <div class="d-flex flex-column gap-4">
+                <!-- Primary Header & Price Card -->
+                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div class="d-flex gap-2 align-items-center">
+                            @await Html.PartialAsync("_TypeBadge", listing.ListingType)
+                            <span class="badge badge-condition">@listing.Condition.ToString()</span>
+                        </div>
+
+                        <!-- Favorite Heart Button -->
+                        @if (!isInactiveOrClosed)
+                        {
+                            <form asp-controller="Favorites" asp-action="Toggle" asp-route-id="@listing.Id" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-light btn-icon @(Model.IsFavorited ? "text-danger" : "text-muted")" title="Save to favorites">
+                                    <i class="bi @(Model.IsFavorited ? "bi-heart-fill" : "bi-heart") fs-5"></i>
+                                </button>
+                            </form>
+                        }
+                    </div>
+
+                    <h1 class="h3 fw-bold text-dark mb-2">@listing.Title</h1>
+
+                    <!-- Price Display -->
+                    <div class="mb-4">
+                        @if (listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Swap)
+                        {
+                            <div class="fs-2 fw-extrabold" style="color: var(--accent-orange);">
+                                <i class="bi bi-arrow-left-right me-1"></i>For Swap Only
+                            </div>
+                            <span class="text-muted small">No direct purchase. Open to item barter offers.</span>
+                        }
+                        else if (listing.Price.HasValue)
+                        {
+                            <div class="fs-2 fw-extrabold" style="color: var(--primary-teal);">
+                                EGP @listing.Price.Value.ToString("N0")
+                            </div>
+                            @if (listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Both)
+                            {
+                                <span class="badge bg-light text-muted border">Also accepts barter swap proposals</span>
+                            }
+                        }
+                        else
+                        {
+                            <div class="fs-3 fw-bold text-muted">Price on Inquiry</div>
+                        }
+                    </div>
+
+                    <!-- Action Buttons by State -->
+                    <div class="d-grid gap-2">
+                        @if (isInactiveOrClosed)
+                        {
+                            <!-- Item is not active (Reserved/Sold/Swapped) -->
+                            <div class="alert alert-secondary text-center small mb-0 rounded-3">
+                                <i class="bi bi-info-circle me-1"></i>This listing is currently <strong>@listing.Status.ToString()</strong> and is not accepting offers.
+                            </div>
+                        }
+                        else if (Model.IsOwner)
+                        {
+                            <!-- Owner View: Edit or Deactivate -->
+                            <a asp-controller="Listings" asp-action="Edit" asp-route-id="@listing.Id" class="btn btn-primary py-2 fw-semibold">
+                                <i class="bi bi-pencil-square me-1"></i> Edit My Listing
+                            </a>
+                            <button type="button" class="btn btn-outline-danger py-2 fw-semibold"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#confirmModal"
+                                    data-confirm-title="Deactivate Listing"
+                                    data-confirm-message="Are you sure you want to deactivate '@listing.Title'? It will no longer be visible to other buyers or swappers."
+                                    data-confirm-action="@Url.Action("Deactivate", "Listings", new { id = listing.Id })"
+                                    data-confirm-btn-text="Deactivate"
+                                    data-confirm-btn-class="btn-danger">
+                                <i class="bi bi-pause-circle me-1"></i> Deactivate Listing
+                            </button>
+                        }
+                        else if (User.Identity == null || !User.Identity.IsAuthenticated)
+                        {
+                            <!-- Guest View -->
+                            <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Context.Request.Path" class="btn btn-accent py-2 fw-semibold shadow-xs">
+                                <i class="bi bi-box-arrow-in-right me-1"></i> Log in to Buy or Propose Swap
+                            </a>
+                        }
+                        else
+                        {
+                            <!-- Logged In Non-Owner View -->
+                            @if (listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Sale || listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Both)
+                            {
+                                <a asp-controller="Orders" asp-action="Checkout" asp-route-listingId="@listing.Id" class="btn btn-accent py-2 fw-semibold shadow-xs fs-6">
+                                    <i class="bi bi-bag-check-fill me-1"></i> Buy Now (EGP @(listing.Price?.ToString("N0") ?? ""))
+                                </a>
+                            }
+
+                            @if (listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Swap || listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Both)
+                            {
+                                <a asp-controller="SwapProposals" asp-action="Create" asp-route-targetListingId="@listing.Id" class="btn btn-outline-accent py-2 fw-semibold fs-6">
+                                    <i class="bi bi-arrow-left-right me-1"></i> Propose a Swap
+                                </a>
+                            }
+                        }
+                    </div>
+                </div>
+
+                <!-- Swap Preferences Box (Shown if Swap or Both) -->
+                @if (listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Swap || listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Both)
+                {
+                    <div class="swap-preferences-box">
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <i class="bi bi-shuffle fs-4" style="color: var(--accent-orange);"></i>
+                            <h5 class="fw-bold mb-0">Seller's Swap Preferences</h5>
+                        </div>
+
+                        <!-- Accepted Categories -->
+                        <div class="mb-3">
+                            <span class="small fw-bold text-muted d-block mb-1">Accepted Categories:</span>
+                            @if (listing.AcceptAnyCategory)
+                            {
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                    <i class="bi bi-check-circle me-1"></i>Open to ANY Category
+                                </span>
+                            }
+                            else if (listing.ListingAcceptedCategories != null && listing.ListingAcceptedCategories.Any())
+                            {
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach (var accepted in listing.ListingAcceptedCategories)
+                                    {
+                                        <span class="badge bg-white text-dark border">
+                                            #Cat-@accepted.CategoryId
+                                        </span>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="text-muted small">See wanted description below.</span>
+                            }
+                        </div>
+
+                        <!-- Wanted Description -->
+                        @if (!string.IsNullOrWhiteSpace(listing.WantedDescription))
+                        {
+                            <div class="mb-3">
+                                <span class="small fw-bold text-muted d-block mb-1">What the seller is looking for:</span>
+                                <div class="p-2 bg-white rounded-2 border small text-dark">
+                                    @listing.WantedDescription
+                                </div>
+                            </div>
+                        }
+
+                        <!-- Cash Top-Up -->
+                        <div class="small">
+                            <span class="fw-bold text-muted">Cash Top-Up: </span>
+                            @if (listing.CashTopUp > 0)
+                            {
+                                <span class="fw-bold text-teal" style="color: var(--primary-teal);">
+                                    Seller offers +EGP @listing.CashTopUp.ToString("N0") cash top-up with this item
+                                </span>
+                            }
+                            else if (listing.CashTopUp < 0)
+                            {
+                                <span class="fw-bold text-accent" style="color: var(--accent-orange);">
+                                    Seller expects buyer to add +EGP @Math.Abs(listing.CashTopUp).ToString("N0") cash
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Even trade preferred (no cash top-up requested)</span>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <!-- Seller Profile Card (Never show phone or full address!) -->
+                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+                    <h6 class="filter-group-title mb-3">Seller Details</h6>
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        @{
+                            var sellerAvatar = !string.IsNullOrEmpty(listing.Owner?.AvatarPath) ? listing.Owner.AvatarPath : "/images/placeholder.svg";
+                            var sellerName = listing.Owner?.FullName ?? "SwapIt Community Member";
+                        }
+                        <img src="@sellerAvatar" alt="@sellerName" class="rounded-circle border shadow-xs object-fit-cover" style="width: 56px; height: 56px;" />
+                        <div>
+                            <h6 class="fw-bold mb-0 text-dark">
+                                <a asp-controller="Users" asp-action="Profile" asp-route-id="@listing.OwnerId" class="text-dark text-decoration-none">
+                                    @sellerName
+                                </a>
+                            </h6>
+                            <div class="small text-muted mb-1">
+                                <i class="bi bi-geo-alt-fill text-teal me-1" style="color: var(--primary-teal);"></i>@listing.Governorate, Egypt
+                            </div>
+                            @await Html.PartialAsync("_Stars", Model.OwnerRating, new ViewDataDictionary(ViewData) { { "ReviewCount", Model.OwnerReviewCount } })
+                        </div>
+                    </div>
+
+                    <a asp-controller="Users" asp-action="Profile" asp-route-id="@listing.OwnerId" class="btn btn-outline-primary btn-sm w-100">
+                        <i class="bi bi-person-badge me-1"></i> View Full Seller Profile & Reviews
+                    </a>
+                </div>
+
+                <!-- Safe Trading Notice -->
+                <div class="p-3 bg-light rounded-3 border small text-muted">
+                    <i class="bi bi-shield-check text-teal me-1" style="color: var(--primary-teal);"></i>
+                    <strong>SwapIt Safety Guarantee:</strong> Always negotiate and confirm deals within the platform to benefit from our simulated escrow protection.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Similar Listings Section (Max 4) -->
+    @if (Model.SimilarListings != null && Model.SimilarListings.Any())
+    {
+        <section class="border-top pt-5">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h4 class="fw-bold mb-0">Similar Listings You Might Like</h4>
+                <a asp-controller="Listings" asp-action="Index" asp-route-categoryId="@listing.CategoryId" class="text-teal small fw-semibold">
+                    Explore more in this category <i class="bi bi-chevron-right"></i>
+                </a>
+            </div>
+
+            <div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-4">
+                @foreach (var sim in Model.SimilarListings.Take(4))
+                {
+                    <div class="col">
+                        @await Html.PartialAsync("_ListingCard", sim)
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</div>

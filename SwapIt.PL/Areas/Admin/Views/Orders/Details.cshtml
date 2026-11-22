@@ -1,0 +1,419 @@
+@model SwapIt.PL.ViewModels.Admin.AdminOrderDetailsViewModel
+@{
+    ViewData["Title"] = "Order Details #" + Model.OrderNumber;
+    ViewData["BreadcrumbCurrent"] = "Order #" + Model.OrderNumber;
+}
+
+<div class="container-fluid py-2">
+    <!-- Header -->
+    <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+        <div class="card-body p-4">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <a asp-area="Admin" asp-controller="Orders" asp-action="Index" class="btn btn-sm btn-outline-secondary me-2">
+                            <i class="bi bi-arrow-left"></i>
+                        </a>
+                        <h1 class="h3 fw-bold text-dark mb-0">Order #@Model.OrderNumber</h1>
+                        <partial name="_TypeBadge" model="@Model.Type" />
+                        <partial name="_StatusBadge" model="@Model.Status" />
+                        <span class="badge @(Model.PaymentStatus == PaymentStatus.Paid ? "bg-success-subtle text-success border border-success-subtle" : Model.PaymentStatus == PaymentStatus.Refunded ? "bg-danger-subtle text-danger border" : "bg-warning-subtle text-warning-emphasis border")">
+                            Payment: @Model.PaymentStatus
+                        </span>
+                    </div>
+                    <p class="text-muted small mb-0">
+                        Created on @Model.CreatedAt.ToString("MMMM dd, yyyy - hh:mm tt")
+                        @if (Model.CompletedAt.HasValue)
+                        {
+                            <span>&bull; Completed on @Model.CompletedAt.Value.ToString("MMMM dd, yyyy - hh:mm tt")</span>
+                        }
+                    </p>
+                </div>
+
+                <!-- Header Actions -->
+                <div class="d-flex flex-wrap gap-2">
+                    @if (!Model.IsReadOnly)
+                    {
+                        <button type="button" 
+                                class="btn btn-outline-danger btn-sm" 
+                                data-bs-toggle="modal" 
+                                data-bs-target="#adminCancelOrderModal">
+                            <i class="bi bi-x-circle me-1"></i> Cancel Order
+                        </button>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary-subtle text-secondary border px-3 py-2">
+                            <i class="bi bi-lock-fill me-1"></i> Order Closed (Read-Only)
+                        </span>
+                    }
+                </div>
+            </div>
+
+            @if (Model.Status == OrderStatus.Cancelled && !string.IsNullOrEmpty(Model.CancelReason))
+            {
+                <div class="alert alert-danger d-flex align-items-center gap-2 mt-3 mb-0 py-2">
+                    <i class="bi bi-x-octagon-fill fs-5"></i>
+                    <div class="small">
+                        <strong>Order Cancelled:</strong> @Model.CancelReason
+                        @if (!string.IsNullOrEmpty(Model.CancelledByName))
+                        {
+                            <span class="text-muted">(Cancelled by: @Model.CancelledByName)</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Main Info: Items & Parties -->
+        <div class="col-xl-8">
+            <!-- Items Section -->
+            <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-box-seam text-teal me-2"></i>Order Items (@Model.Items.Count)
+                    </h2>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    <div class="list-group list-group-flush">
+                        @foreach (var item in Model.Items)
+                        {
+                            <div class="list-group-item px-0 py-3">
+                                <div class="row align-items-center g-3">
+                                    <div class="col-auto">
+                                        <img src="@(string.IsNullOrEmpty(item.ImagePath) ? Url.Content("~/images/placeholder.svg") : item.ImagePath)" 
+                                             alt="@item.TitleSnapshot" 
+                                             class="rounded-3 object-fit-cover border" 
+                                             style="width: 72px; height: 72px;" />
+                                    </div>
+                                    <div class="col">
+                                        <h3 class="h6 fw-bold text-dark mb-1">
+                                            @item.TitleSnapshot
+                                        </h3>
+                                        <div class="small text-muted mb-1">
+                                            <span>From: <strong>@item.FromUserName</strong></span>
+                                            <i class="bi bi-arrow-right mx-1"></i>
+                                            <span>To: <strong>@item.ToUserName</strong></span>
+                                        </div>
+                                        @if (item.PriceSnapshot.HasValue && item.PriceSnapshot.Value > 0)
+                                        {
+                                            <div class="fw-semibold text-teal small">
+                                                Valued at: @item.PriceSnapshot.Value.ToString("N2") EGP
+                                            </div>
+                                        }
+                                    </div>
+                                    <div class="col-auto text-end">
+                                        @if (!string.IsNullOrEmpty(item.CourierName))
+                                        {
+                                            <div class="small text-muted">Courier: <span class="fw-medium text-dark">@item.CourierName</span></div>
+                                            <div class="small text-muted">Tracking: <code class="text-teal">@item.TrackingNumber</code></div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Parties Full Details (Admin sees full phone and address for fulfillment) -->
+            <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-people-fill text-teal me-2"></i>Parties & Fulfilment Details
+                    </h2>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    <div class="row g-4">
+                        @foreach (var party in Model.Parties)
+                        {
+                            <div class="col-md-6">
+                                <div class="p-3 rounded-3 border bg-light-subtle h-100">
+                                    <div class="d-flex align-items-center justify-content-between mb-2">
+                                        <span class="badge bg-teal-subtle text-teal border border-teal-subtle text-uppercase">
+                                            @party.Role
+                                        </span>
+                                        <span class="small @(party.DetailsConfirmed ? "text-success" : "text-muted")">
+                                            <i class="bi @(party.DetailsConfirmed ? "bi-check-circle-fill" : "bi-clock") me-1"></i>
+                                            @(party.DetailsConfirmed ? "Details Confirmed" : "Confirmation Pending")
+                                        </span>
+                                    </div>
+
+                                    <h3 class="h6 fw-bold text-dark mb-1">@party.FullName</h3>
+                                    <div class="small text-muted mb-2">
+                                        <div><i class="bi bi-envelope me-1"></i><a href="mailto:@party.Email" class="text-muted text-decoration-none">@party.Email</a></div>
+                                        <div><i class="bi bi-telephone me-1"></i><strong class="text-dark">@party.PhoneNumber</strong></div>
+                                    </div>
+
+                                    <div class="p-2 rounded-2 bg-white border small mb-3">
+                                        <div class="fw-semibold text-muted mb-1"><i class="bi bi-geo-alt me-1 text-teal"></i>Shipping Address:</div>
+                                        <div>@(string.IsNullOrEmpty(party.Street) ? "No address specified yet" : $"{party.Street}, {party.City}, {party.Governorate}")</div>
+                                    </div>
+
+                                    <!-- Financial breakdown for this party -->
+                                    <div class="small border-top pt-2">
+                                        <div class="d-flex justify-content-between mb-1">
+                                            <span class="text-muted">Platform Fee:</span>
+                                            <span class="fw-semibold">@party.PlatformFee.ToString("N2") EGP</span>
+                                        </div>
+                                        <div class="d-flex justify-content-between mb-1">
+                                            <span class="text-muted">Shipping Fee:</span>
+                                            <span class="fw-semibold">@party.ShippingFee.ToString("N2") EGP</span>
+                                        </div>
+                                        <div class="d-flex justify-content-between mb-1">
+                                            <span class="text-muted">Total Due to Pay:</span>
+                                            <span class="fw-bold text-teal">@party.AmountToPay.ToString("N2") EGP</span>
+                                        </div>
+                                        @if (party.AmountToReceive > 0)
+                                        {
+                                            <div class="d-flex justify-content-between text-success">
+                                                <span>Amount to Receive:</span>
+                                                <span class="fw-bold">@party.AmountToReceive.ToString("N2") EGP</span>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Courier Logistics Form Card -->
+            <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-truck text-teal me-2"></i>Courier & Dispatch Info
+                    </h2>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    @if (Model.IsReadOnly)
+                    {
+                        <div class="row g-3">
+                            <div class="col-sm-6">
+                                <span class="small text-muted d-block">Courier Partner</span>
+                                <strong class="text-dark">@(string.IsNullOrEmpty(Model.CourierName) ? "None assigned" : Model.CourierName)</strong>
+                            </div>
+                            <div class="col-sm-6">
+                                <span class="small text-muted d-block">Tracking Number</span>
+                                <strong class="font-monospace text-teal">@(string.IsNullOrEmpty(Model.TrackingNumber) ? "None" : Model.TrackingNumber)</strong>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <form asp-area="Admin" asp-controller="Orders" asp-action="UpdateCourierInfo" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="OrderId" value="@Model.OrderId" />
+
+                            <div class="row g-3 align-items-end">
+                                <div class="col-sm-5">
+                                    <label asp-for="CourierName" class="form-label small fw-semibold text-muted"></label>
+                                    <input asp-for="CourierName" class="form-control form-control-sm" placeholder="e.g. Bosta, Aramex, Mylerz" required />
+                                </div>
+                                <div class="col-sm-5">
+                                    <label asp-for="TrackingNumber" class="form-label small fw-semibold text-muted"></label>
+                                    <input asp-for="TrackingNumber" class="form-control form-control-sm font-monospace" placeholder="e.g. TRK-8823901" required />
+                                </div>
+                                <div class="col-sm-2">
+                                    <button type="submit" class="btn btn-teal btn-sm shadow-xs w-100">
+                                        <i class="bi bi-save me-1"></i> Save
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Sidebar Actions & Timeline -->
+        <div class="col-xl-4">
+            <!-- Status Transition Control -->
+            <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-arrow-repeat text-teal me-2"></i>Status Management
+                    </h2>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    @if (Model.IsReadOnly)
+                    {
+                        <div class="text-center py-2">
+                            <partial name="_StatusBadge" model="@Model.Status" />
+                            <p class="small text-muted mt-2 mb-0">Order is finalized and its status can no longer be transitioned.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <form asp-area="Admin" asp-controller="Orders" asp-action="UpdateStatus" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="OrderId" value="@Model.OrderId" />
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold text-muted">Current Status</label>
+                                <div><partial name="_StatusBadge" model="@Model.Status" /></div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold text-muted">Transition to Next Status</label>
+                                <select name="NewStatus" class="form-select form-select-sm" required>
+                                    <option value="">-- Select Valid Next Status --</option>
+                                    @foreach (var nextStatus in Model.AvailableNextStatuses)
+                                    {
+                                        <option value="@((int)nextStatus)">@nextStatus</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold text-muted">Transition Note (Optional)</label>
+                                <input type="text" name="StatusNote" class="form-control form-control-sm" placeholder="Reason or context..." />
+                            </div>
+
+                            <button type="submit" class="btn btn-teal btn-sm shadow-xs w-100" @(Model.AvailableNextStatuses.Any() ? "" : "disabled")>
+                                <i class="bi bi-check2-circle me-1"></i> Update Order Status
+                            </button>
+                        </form>
+                    }
+                </div>
+            </div>
+
+            <!-- Payment Status Control -->
+            <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-credit-card text-teal me-2"></i>Payment Status
+                    </h2>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    <form asp-area="Admin" asp-controller="Orders" asp-action="UpdatePaymentStatus" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="OrderId" value="@Model.OrderId" />
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-muted">Payment Method</label>
+                            <div class="small fw-bold text-dark">@Model.PaymentMethod</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-muted">Payment Status</label>
+                            <select name="NewPaymentStatus" class="form-select form-select-sm" @(Model.IsReadOnly ? "disabled" : "")>
+                                @foreach (PaymentStatus ps in Enum.GetValues(typeof(PaymentStatus)))
+                                {
+                                    <option value="@((int)ps)" selected="@(Model.PaymentStatus == ps)">@ps</option>
+                                }
+                            </select>
+                        </div>
+
+                        @if (!Model.IsReadOnly)
+                        {
+                            <button type="submit" class="btn btn-outline-teal btn-sm w-100">
+                                <i class="bi bi-arrow-repeat me-1"></i> Update Payment Status
+                            </button>
+                        }
+                    </form>
+                </div>
+            </div>
+
+            <!-- Internal Admin Notes -->
+            <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-journal-text text-teal me-2"></i>Internal Admin Notes
+                    </h2>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    @if (Model.Notes != null && Model.Notes.Any())
+                    {
+                        <div class="mb-3">
+                            @foreach (var note in Model.Notes)
+                            {
+                                <div class="border rounded-2 p-2 mb-2 bg-light">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="badge bg-secondary-subtle text-secondary small">@note.AdminName</span>
+                                        <span class="text-muted small">@note.CreatedAt.ToString("g")</span>
+                                    </div>
+                                    <div class="small text-dark">@note.Text</div>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    <form asp-area="Admin" asp-controller="Orders" asp-action="AddNote" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="OrderId" value="@Model.OrderId" />
+
+                        <div class="mb-3">
+                            <textarea name="Note" class="form-control form-control-sm" rows="3" placeholder="Add internal fulfillment or customer service notes here..." required></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-outline-secondary btn-sm w-100">
+                            <i class="bi bi-chat-left-text me-1"></i> Add Note
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Status Timeline -->
+            <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-clock-history text-teal me-2"></i>Status History Timeline
+                    </h2>
+                </div>
+                <div class="card-body p-3">
+                    @if (Model.StatusHistories != null && Model.StatusHistories.Any())
+                    {
+                        <partial name="_OrderTimeline" model="@Model.StatusHistories" />
+                    }
+                    else
+                    {
+                        <p class="small text-muted mb-0">No timeline history recorded yet.</p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Admin Cancel Order Modal (Reason Mandatory) -->
+<div class="modal fade" id="adminCancelOrderModal" tabindex="-1" aria-labelledby="adminCancelOrderModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-area="Admin" asp-controller="Orders" asp-action="Cancel" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="OrderId" value="@Model.OrderId" />
+
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold text-danger" id="adminCancelOrderModalLabel">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Cancel Order #@Model.OrderNumber
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-3">
+                        Cancelling this order will release reserved listings and notify all involved parties. 
+                        <strong>A mandatory explanation is required.</strong>
+                    </p>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-dark">Cancellation Reason <span class="text-danger">*</span></label>
+                        <textarea name="CancelReason" class="form-control" rows="3" placeholder="State reason for cancellation (e.g., Seller unresponsive, courier loss, buyer request)..." required minlength="5"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-danger btn-sm shadow-xs">
+                        <i class="bi bi-x-circle me-1"></i> Confirm Cancellation
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScripts" />
+}

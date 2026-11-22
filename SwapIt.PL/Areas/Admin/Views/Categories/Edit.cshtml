@@ -1,0 +1,60 @@
+@model SwapIt.PL.ViewModels.Admin.AdminCategoryFormViewModel
+@{
+    ViewData["Title"] = "Edit Category - " + Model.Name;
+    ViewData["BreadcrumbCurrent"] = "Edit Category";
+}
+
+<div class="container-fluid py-2">
+    <div class="row justify-content-center">
+        <div class="col-lg-7 col-xl-6">
+            <div class="card border-0 shadow-sm rounded-3 bg-white">
+                <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
+                    <h1 class="h5 fw-bold text-dark mb-0">Edit Category #@Model.Id</h1>
+                    <a asp-area="Admin" asp-controller="Categories" asp-action="Index" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-arrow-left me-1"></i> Back to Categories
+                    </a>
+                </div>
+                <div class="card-body p-4">
+                    <form asp-area="Admin" asp-controller="Categories" asp-action="Edit" asp-route-id="@Model.Id" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" asp-for="Id" />
+
+                        <!-- Category Name -->
+                        <div class="mb-3">
+                            <label asp-for="Name" class="form-label fw-semibold text-dark"></label>
+                            <input asp-for="Name" class="form-control" placeholder="Category name..." />
+                            <span asp-validation-for="Name" class="text-danger small"></span>
+                        </div>
+
+                        <!-- Active Toggle -->
+                        <div class="mb-4">
+                            <div class="form-check form-switch">
+                                <input asp-for="IsActive" class="form-check-input" type="checkbox" id="isActiveSwitch" />
+                                <label class="form-check-label fw-semibold text-dark" for="isActiveSwitch">
+                                    Active (Visible in Marketplace and Filters)
+                                </label>
+                            </div>
+                            <div class="form-text small">
+                                When deactivated, existing items remain visible, but no new items can be listed under this category.
+                            </div>
+                        </div>
+
+                        <!-- Submit Buttons -->
+                        <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                            <a asp-area="Admin" asp-controller="Categories" asp-action="Index" class="btn btn-outline-secondary">
+                                Cancel
+                            </a>
+                            <button type="submit" class="btn btn-teal shadow-xs px-4">
+                                <i class="bi bi-check-lg me-1"></i> Update Category
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScripts" />
+}

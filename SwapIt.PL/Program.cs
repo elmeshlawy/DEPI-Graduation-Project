@@ -1,0 +1,182 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using SwapIt.BLL;
+using SwapIt.BLL.Common.Options;
+using SwapIt.BLL.Services.Interfaces;
+using SwapIt.DAL;
+using SwapIt.DAL.Data;
+using SwapIt.DAL.Models;
+using SwapIt.PL.BackgroundServices;
+using SwapIt.PL.Middleware;
+using SwapIt.PL.Services;
+using System;
+using System.IO;
+using System.Linq;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// 1. Data Access and Business Logic Services
+builder.Services.AddDataAccess(builder.Configuration);
+builder.Services.AddBusinessServices(builder.Configuration);
+
+// 2. PL Identity Bridge
+builder.Services.AddScoped<IIdentityBridge, IdentityBridge>();
+
+// Startup validation: Ensure IIdentityBridge is registered
+if (builder.Services.All(s => s.ServiceType != typeof(IIdentityBridge)))
+{
+    throw new InvalidOperationException("IIdentityBridge is required but has not been registered in the service collection.");
+}
+
+// 3. Upload Options Configuration
+builder.Services.Configure<UploadOptions>(options =>
+{
+    options.RootPath = builder.Environment.WebRootPath ?? Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
+    options.RequestPath = "/uploads";
+});
+
+// 4. ASP.NET Core Identity with ApplicationUser, Guid keys, and Roles
+builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
+{
+    // Password policy: min 8, uppercase, lowercase, digit
+    options.Password.RequiredLength = 8;
+    options.Password.RequireUppercase = true;
+    options.Password.RequireLowercase = true;
+    options.Password.RequireDigit = true;
+    options.Password.RequireNonAlphanumeric = false;
+
+    // Lockout policy: 5 failed attempts, 10 minutes lockout, enabled for new users
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.AllowedForNewUsers = true;
+
+    // User settings: unique email required
+    options.User.RequireUniqueEmail = true;
+})
+.AddEntityFrameworkStores<AppDbContext>()
+.AddDefaultTokenProviders();
+
+// 5. Authentication Cookie Settings & Security Stamp Interval
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.SlidingExpiration = true;
+    options.ExpireTimeSpan = TimeSpan.FromHours(24);
+    options.LoginPath = "/Account/Login";
+    options.AccessDeniedPath = "/Account/AccessDenied";
+    options.LogoutPath = "/Account/Logout";
+
+    // Immediate rejection of blocked users during cookie principal validation (BR-16)
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        if (context.Principal == null)
+        {
+            return;
+        }
+
+        var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await userManager.GetUserAsync(context.Principal);
+        if (user == null || user.IsBlocked)
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+        }
+    };
+});
+
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.FromMinutes(1);
+});
+
+// 6. Global Antiforgery Filter on all POST/PUT/DELETE
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+});
+
+// 7. Hosted Background Service for Order & Proposal Expiry
+if (builder.Configuration.GetValue<bool>("Background:Enabled", true))
+{
+    builder.Services.AddHostedService<ExpiryBackgroundService>();
+}
+
+var app = builder.Build();
+
+// 7. Physical Upload Directories Initialization
+var webRoot = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+var listingsUploadDir = Path.Combine(webRoot, "uploads", "listings");
+var avatarsUploadDir = Path.Combine(webRoot, "uploads", "avatars");
+
+if (!Directory.Exists(listingsUploadDir))
+{
+    Directory.CreateDirectory(listingsUploadDir);
+}
+if (!Directory.Exists(avatarsUploadDir))
+{
+    Directory.CreateDirectory(avatarsUploadDir);
+}
+
+// 8. Security Headers
+app.UseMiddleware<SecurityHeadersMiddleware>();
+
+// 9. Error Handling Pipeline
+if (app.Environment.IsDevelopment())
+{
+    app.UseDeveloperExceptionPage();
+}
+else
+{
+    app.UseExceptionHandler("/Home/Error");
+    app.UseHsts();
+}
+
+app.UseStatusCodePagesWithReExecute("/Home/StatusCodeHandler", "?code={0}");
+app.UseHttpsRedirection();
+app.UseStaticFiles();
+
+app.UseRouting();
+
+// 10. Authentication & Authorization Pipeline
+app.UseAuthentication();
+app.UseMiddleware<BlockedUserMiddleware>();
+app.UseAuthorization();
+
+// 11. Endpoint Routing
+app.MapControllerRoute(
+    name: "areas",
+    pattern: "{area:exists}/{controller=Dashboard}/{action=Index}/{id?}");
+
+app.MapControllerRoute(
+    name: "default",
+    pattern: "{controller=Home}/{action=Index}/{id?}");
+
+// 12. Database Seeding
+// EnsureRolesAsync and SeedAdminUserAsync run in EVERY environment, idempotently,
+// with credentials from configuration/user-secrets. Demo data runs only when Seed:DemoData is true.
+using (var scope = app.Services.CreateScope())
+{
+    var seeder = scope.ServiceProvider.GetRequiredService<DbSeeder>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        await seeder.EnsureEssentialSeedAsync();
+        await seeder.SeedDemoDataIfRequestedAsync();
+    }
+    catch (Exception ex)
+    {
+        logger.LogError(ex, "An error occurred during database seeding: {Message}", ex.Message);
+    }
+}
+
+app.Run();

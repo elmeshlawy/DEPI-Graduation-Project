@@ -1,0 +1,45 @@
+@model IEnumerable<SwapIt.DAL.Models.OrderStatusHistory>
+
+@if (Model != null && Model.Any())
+{
+    var histories = Model.OrderBy(h => h.ChangedAt).ToList();
+    var lastIndex = histories.Count - 1;
+
+    <div class="timeline py-2">
+        @for (int i = 0; i < histories.Count; i++)
+        {
+            var item = histories[i];
+            var isCurrent = (i == lastIndex);
+
+            <div class="timeline-item @(isCurrent ? "active" : "")">
+                <div class="timeline-dot"></div>
+                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center mb-1">
+                    <h6 class="fw-bold mb-0 text-dark">
+                        @await Html.PartialAsync("_StatusBadge", item.ToStatus)
+                        @if (item.FromStatus.HasValue)
+                        {
+                            <span class="text-muted fw-normal ms-1" style="font-size: 0.8rem;">
+                                (previously: @item.FromStatus.Value.ToString())
+                            </span>
+                        }
+                    </h6>
+                    <small class="text-muted">
+                        <i class="bi bi-clock me-1"></i>@item.ChangedAt.ToString("MMM dd, yyyy - hh:mm tt")
+                    </small>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(item.Note))
+                {
+                    <p class="text-muted mb-0 mt-1 small bg-white p-2 rounded-2 border">
+                        @item.Note
+                    </p>
+                }
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="text-muted text-center py-3 small">
+        <i class="bi bi-clock-history me-1"></i>No status history recorded yet.
+    </div>
+}

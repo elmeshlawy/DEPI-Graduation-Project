@@ -1,0 +1,96 @@
+@model IEnumerable<SwapIt.DAL.Models.Address>
+@{
+    ViewData["Title"] = "My Saved Addresses";
+}
+
+<div class="container py-5">
+    <!-- Header -->
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Saved Addresses</h2>
+            <p class="text-muted small mb-0">Manage your shipping and pickup locations for smooth orders and swaps.</p>
+        </div>
+        <div>
+            <a asp-controller="Addresses" asp-action="Create" class="btn btn-primary shadow-xs">
+                <i class="bi bi-plus-lg me-1"></i> Add New Address
+            </a>
+        </div>
+    </div>
+
+    @if (Model != null && Model.Any())
+    {
+        <div class="row g-4">
+            @foreach (var address in Model)
+            {
+                <div class="col-12 col-md-6 col-lg-4">
+                    <div class="card h-100 border-0 shadow-sm rounded-3 position-relative @(address.IsDefault ? "border-teal" : "")" style="@(address.IsDefault ? "border: 2px solid var(--primary-teal) !important;" : "")">
+                        <div class="card-body p-4 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h5 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                                    <i class="bi bi-geo-alt-fill text-teal" style="color: var(--primary-teal);"></i>
+                                    @address.Label
+                                </h5>
+                                @if (address.IsDefault)
+                                {
+                                    <span class="badge bg-teal-tint text-teal px-2 py-1" style="background-color: var(--primary-teal-tint); color: var(--primary-teal);">
+                                        <i class="bi bi-star-fill me-1 small"></i>Default
+                                    </span>
+                                }
+                            </div>
+
+                            <p class="text-muted small mb-2 flex-grow-1">
+                                <span class="d-block text-dark fw-semibold mb-1">@address.Street</span>
+                                <span>@address.City, @address.Governorate</span>
+                            </p>
+
+                            <div class="text-muted small mb-3">
+                                <i class="bi bi-telephone me-1"></i>@address.PhoneNumber
+                            </div>
+
+                            <div class="pt-3 border-top d-flex justify-content-between align-items-center">
+                                <div class="d-flex gap-2">
+                                    <a asp-controller="Addresses" asp-action="Edit" asp-route-id="@address.Id" class="btn btn-sm btn-light border" title="Edit address">
+                                        <i class="bi bi-pencil me-1"></i>Edit
+                                    </a>
+                                    <!-- Delete Button wired to confirm modal -->
+                                    <button type="button" class="btn btn-sm btn-outline-danger" 
+                                            data-bs-toggle="modal" 
+                                            data-bs-target="#confirmModal"
+                                            data-confirm-title="Delete Address"
+                                            data-confirm-message="Are you sure you want to remove '@address.Label' from your saved addresses?"
+                                            data-confirm-action="@Url.Action("Delete", "Addresses", new { id = address.Id })"
+                                            data-confirm-btn-text="Delete Address"
+                                            data-confirm-btn-class="btn-danger">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
+
+                                @if (!address.IsDefault)
+                                {
+                                    <form asp-controller="Addresses" asp-action="SetDefault" asp-route-id="@address.Id" method="post" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm btn-link text-teal text-decoration-none p-0 fw-semibold">
+                                            Set as default
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        @await Html.PartialAsync("_EmptyState", new SwapIt.PL.ViewModels.EmptyStateViewModel
+        {
+            Icon = "bi-geo-alt",
+            Title = "No saved addresses yet",
+            Message = "You haven't added any shipping or delivery addresses. Add your home or office address to make purchasing and swapping effortless.",
+            ActionText = "Add Your First Address",
+            ActionController = "Addresses",
+            ActionAction = "Create"
+        })
+    }
+</div>

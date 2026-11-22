@@ -1,0 +1,41 @@
+@model decimal?
+
+@{
+    var rating = Model ?? 0m;
+    if (rating > 5m) rating = 5m;
+    if (rating < 0m) rating = 0m;
+
+    var fullStars = (int)Math.Floor(rating);
+    var remainder = rating - fullStars;
+    var hasHalfStar = remainder >= 0.25m && remainder < 0.75m;
+    if (remainder >= 0.75m)
+    {
+        fullStars++;
+    }
+    var emptyStars = 5 - fullStars - (hasHalfStar ? 1 : 0);
+    var reviewCount = ViewData["ReviewCount"] as int?;
+    var showNumeric = (ViewData["ShowNumeric"] as bool?) ?? true;
+}
+
+<div class="stars-container d-inline-flex align-items-center" title="@rating.ToString("0.0") out of 5 stars">
+    @for (int i = 0; i < fullStars; i++)
+    {
+        <i class="bi bi-star-fill text-warning"></i>
+    }
+    @if (hasHalfStar)
+    {
+        <i class="bi bi-star-half text-warning"></i>
+    }
+    @for (int i = 0; i < emptyStars; i++)
+    {
+        <i class="bi bi-star text-muted opacity-50"></i>
+    }
+    @if (showNumeric)
+    {
+        <span class="fw-semibold ms-1 text-dark" style="font-size: 0.85rem;">@rating.ToString("0.0")</span>
+    }
+    @if (reviewCount.HasValue)
+    {
+        <span class="review-count">(@reviewCount.Value)</span>
+    }
+</div>

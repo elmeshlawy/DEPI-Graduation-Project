@@ -1,0 +1,29 @@
+@model object
+
+@{
+    var typeStr = Model?.ToString() ?? "";
+}
+
+@switch (typeStr)
+{
+    case "Sale":
+        <span class="badge badge-sale">
+            <i class="bi bi-tag-fill me-1"></i>Sale
+        </span>
+        break;
+    case "Swap":
+        <span class="badge badge-swap">
+            <i class="bi bi-arrow-left-right me-1"></i>Swap
+        </span>
+        break;
+    case "Both":
+        <span class="badge badge-both">
+            <i class="bi bi-shuffle me-1"></i>Sale / Swap
+        </span>
+        break;
+    default:
+        <span class="badge bg-secondary">
+            @typeStr
+        </span>
+        break;
+}

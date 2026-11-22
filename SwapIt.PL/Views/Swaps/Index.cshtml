@@ -1,0 +1,97 @@
+@model SwapIt.PL.ViewModels.SwapProposalsTabsViewModel
+@{
+    ViewData["Title"] = "Swap Proposals";
+    var isReceived = Model.ActiveTab.ToLowerInvariant() != "sent";
+}
+
+<div class="container py-4">
+    <!-- Breadcrumbs -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-teal text-decoration-none">Home</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Swap Proposals</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1">Swap Proposals</h1>
+            <p class="text-muted mb-0">Manage incoming swap offers on your listings and proposals you sent to other sellers.</p>
+        </div>
+        <a asp-controller="Listings" asp-action="Index" asp-route-listingType="2" class="btn btn-outline-teal">
+            <i class="bi bi-search me-1"></i> Browse Swaps
+        </a>
+    </div>
+
+    <!-- Proposal Tabs -->
+    <ul class="nav nav-pills custom-pills mb-4 gap-2 border-bottom pb-3" id="proposalTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <a class="nav-link px-4 py-2 rounded-pill @(isReceived ? "active bg-teal text-white shadow-xs" : "text-muted")" 
+               asp-controller="Swaps" asp-action="Received"
+               role="tab" aria-selected="@(isReceived ? "true" : "false")">
+                <i class="bi bi-inbox me-2"></i>Received Proposals
+                <span class="badge @(isReceived ? "bg-white text-teal" : "bg-light text-dark") ms-2 rounded-pill">
+                    @Model.ReceivedCount
+                </span>
+            </a>
+        </li>
+        <li class="nav-item" role="presentation">
+            <a class="nav-link px-4 py-2 rounded-pill @(!isReceived ? "active bg-teal text-white shadow-xs" : "text-muted")" 
+               asp-controller="Swaps" asp-action="Sent"
+               role="tab" aria-selected="@(!isReceived ? "true" : "false")">
+                <i class="bi bi-send me-2"></i>Sent Proposals
+                <span class="badge @(!isReceived ? "bg-white text-teal" : "bg-light text-dark") ms-2 rounded-pill">
+                    @Model.SentCount
+                </span>
+            </a>
+        </li>
+    </ul>
+
+    <!-- Tab Content -->
+    @if (isReceived)
+    {
+        @if (Model.ReceivedProposals == null || !Model.ReceivedProposals.Any())
+        {
+            var emptyReceived = new SwapIt.PL.ViewModels.EmptyStateViewModel {
+                Icon = "bi-arrow-left-right",
+                Title = "No Swap Proposals Received Yet",
+                Message = "When other users find your listings and propose an exchange, their offers will appear here for you to accept or decline.",
+                ActionText = "Manage My Listings",
+                ActionUrl = Url.Action("MyListings", "Listings")
+            };
+            <partial name="_EmptyState" model="emptyReceived" />
+        }
+        else
+        {
+            <div class="proposals-list">
+                @foreach (var proposal in Model.ReceivedProposals)
+                {
+                    <partial name="_ProposalCard" model="proposal" view-data='new ViewDataDictionary(ViewData) { { "IsReceived", true } }' />
+                }
+            </div>
+        }
+    }
+    else
+    {
+        @if (Model.SentProposals == null || !Model.SentProposals.Any())
+        {
+            var emptySent = new SwapIt.PL.ViewModels.EmptyStateViewModel {
+                Icon = "bi-send-x",
+                Title = "No Sent Proposals",
+                Message = "You have not proposed any swaps to other members yet. Explore listings available for swap and propose trades!",
+                ActionText = "Explore Swap Listings",
+                ActionUrl = Url.Action("Index", "Listings", new { listingType = 2 })
+            };
+            <partial name="_EmptyState" model="emptySent" />
+        }
+        else
+        {
+            <div class="proposals-list">
+                @foreach (var proposal in Model.SentProposals)
+                {
+                    <partial name="_ProposalCard" model="proposal" view-data='new ViewDataDictionary(ViewData) { { "IsReceived", false } }' />
+                }
+            </div>
+        }
+    }
+</div>

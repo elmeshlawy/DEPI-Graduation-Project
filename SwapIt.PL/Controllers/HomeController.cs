@@ -1,0 +1,93 @@
+using Microsoft.AspNetCore.Mvc;
+using SwapIt.BLL.DTOs.Listing;
+using SwapIt.BLL.Services.Interfaces;
+using SwapIt.DAL.Models.Enums;
+using SwapIt.PL.Extensions;
+using SwapIt.PL.Models;
+using SwapIt.PL.ViewModels;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace SwapIt.PL.Controllers
+{
+    public class HomeController : BaseController
+    {
+        private readonly ICategoryService _categoryService;
+        private readonly IListingService _listingService;
+
+        public HomeController(ICategoryService categoryService, IListingService listingService)
+        {
+            _categoryService = categoryService;
+            _listingService = listingService;
+        }
+
+        public async Task<IActionResult> Index(CancellationToken ct)
+        {
+            var categoriesResult = await _categoryService.GetActiveCategoriesAsync(ct);
+            var categories = (categoriesResult.Data ?? System.Array.Empty<BLL.DTOs.Category.CategoryDto>())
+                .Select(c => c.ToEntity())
+                .ToList();
+
+            var latestResult = await _listingService.GetLatestAsync(8, ct);
+            var latestListings = (latestResult.Data ?? System.Array.Empty<ListingCardDto>())
+                .Select(l => l.ToEntity())
+                .ToList();
+
+            var swapsFilter = new ListingFilterDto
+            {
+                ListingType = ListingType.Swap,
+                Page = 1,
+                PageSize = 4,
+                SortBy = "newest"
+            };
+            var swapsResult = await _listingService.BrowseAsync(swapsFilter, 1, ct);
+            var featuredSwaps = (swapsResult.Data?.Items ?? System.Array.Empty<ListingCardDto>())
+                .Select(l => l.ToEntity())
+                .ToList();
+
+            var model = new HomeIndexViewModel
+            {
+                Categories = categories,
+                LatestListings = latestListings,
+                FeaturedSwaps = featuredSwaps,
+                TotalListingsCount = latestResult.Data?.Count ?? latestListings.Count,
+                TotalSwapsCount = swapsResult.Data?.TotalItems ?? featuredSwaps.Count,
+                TotalUsersCount = 1500
+            };
+
+            return View(model);
+        }
+
+        public IActionResult Privacy()
+        {
+            return View();
+        }
+
+        public IActionResult StatusCodeHandler(int code)
+        {
+            switch (code)
+            {
+                case 404:
+                    return View("~/Views/Shared/NotFound.cshtml");
+                case 403:
+                    return View("~/Views/Shared/AccessDenied.cshtml");
+                default:
+                    return View("~/Views/Shared/Error.cshtml", new ErrorViewModel
+                    {
+                        RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier
+                    });
+            }
+        }
+
+        [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+        public IActionResult Error()
+        {
+            return View("~/Views/Shared/Error.cshtml", new ErrorViewModel
+            {
+                RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier
+            });
+        }
+    }
+}

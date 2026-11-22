@@ -1,0 +1,213 @@
+@model SwapIt.PL.ViewModels.Admin.AdminUsersIndexViewModel
+@{
+    ViewData["Title"] = "Manage Users";
+    ViewData["BreadcrumbCurrent"] = "Users Management";
+}
+
+<div class="container-fluid py-2">
+    <!-- Header -->
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1">Users Management</h1>
+            <p class="text-muted small mb-0">Oversee registered members, review ratings, and manage account access status.</p>
+        </div>
+    </div>
+
+    <!-- Search & Filter Card -->
+    <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+        <div class="card-body p-3 p-md-4">
+            <form method="get" asp-area="Admin" asp-controller="Users" asp-action="Index">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-6">
+                        <label asp-for="Search" class="form-label small fw-semibold text-muted">Search Members</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                            <input asp-for="Search" class="form-control form-control-sm border-start-0" placeholder="Search by name, email, or phone number..." />
+                        </div>
+                    </div>
+
+                    <div class="col-sm-6 col-md-3">
+                        <label asp-for="Status" class="form-label small fw-semibold text-muted">Account Status</label>
+                        <select asp-for="Status" class="form-select form-select-sm">
+                            <option value="all">All Users</option>
+                            <option value="active">Active Only</option>
+                            <option value="blocked">Blocked Only</option>
+                        </select>
+                    </div>
+
+                    <div class="col-sm-6 col-md-3 d-flex gap-2">
+                        <button type="submit" class="btn btn-teal btn-sm shadow-xs flex-grow-1">
+                            <i class="bi bi-funnel me-1"></i> Filter
+                        </button>
+                        <a asp-area="Admin" asp-controller="Users" asp-action="Index" class="btn btn-outline-secondary btn-sm">
+                            Reset
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Users Table Card -->
+    <div class="card border-0 shadow-sm rounded-3 bg-white overflow-hidden mb-4">
+        <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
+            <span class="fw-semibold text-dark">User Accounts (@Model.Users.Count())</span>
+            <span class="badge bg-light text-muted border">Page @Model.Pagination.CurrentPage of @(Model.Pagination.TotalPages == 0 ? 1 : Model.Pagination.TotalPages)</span>
+        </div>
+        <div class="card-body p-0">
+            @if (!Model.Users.Any())
+            {
+                <div class="p-4">
+                    <partial name="_EmptyState" model='new SwapIt.PL.ViewModels.EmptyStateViewModel {
+                        Icon = "bi-person-x",
+                        Title = "No Users Found",
+                        Message = "No member records matched your search parameters.",
+                        ActionText = "Reset Filters",
+                        ActionUrl = Url.Action("Index", "Users", new { area = "Admin" })
+                    }' />
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light text-muted small text-uppercase">
+                            <tr>
+                                <th class="ps-3">User</th>
+                                <th>Contact</th>
+                                <th>Role</th>
+                                <th>Rating</th>
+                                <th>Activity</th>
+                                <th>Joined</th>
+                                <th>Status</th>
+                                <th class="text-end pe-3">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var user in Model.Users)
+                            {
+                                var isSelf = user.Id == Model.CurrentAdminId;
+                                <tr>
+                                    <!-- User Avatar & Name -->
+                                    <td class="ps-3">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="rounded-circle bg-teal-subtle text-teal fw-bold d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
+                                                @(string.IsNullOrEmpty(user.FullName) ? "U" : user.FullName.Substring(0, 1).ToUpper())
+                                            </div>
+                                            <div>
+                                                <div class="fw-bold text-dark">@user.FullName</div>
+                                                <div class="small text-muted font-monospace" style="font-size: 0.75rem;">@user.Id.ToString().Substring(0, 8)...</div>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <!-- Contact -->
+                                    <td class="small">
+                                        <div><i class="bi bi-envelope me-1 text-muted"></i>@user.Email</div>
+                                        <div class="text-muted"><i class="bi bi-telephone me-1"></i>@(string.IsNullOrEmpty(user.PhoneNumber) ? "-" : user.PhoneNumber)</div>
+                                    </td>
+
+                                    <!-- Role -->
+                                    <td>
+                                        @if (user.IsAdmin)
+                                        {
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                                <i class="bi bi-shield-check me-1"></i>Admin
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-light text-muted border">Member</span>
+                                        }
+                                    </td>
+
+                                    <!-- Rating -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1 small">
+                                            <i class="bi bi-star-fill text-warning"></i>
+                                            <span class="fw-semibold">@user.RatingAverage.ToString("0.0")</span>
+                                        </div>
+                                    </td>
+
+                                    <!-- Activity Counts -->
+                                    <td class="small text-muted">
+                                        <div>@user.ActiveListingsCount active items</div>
+                                        <div>@user.OrdersCount orders</div>
+                                    </td>
+
+                                    <!-- Joined Date -->
+                                    <td class="small text-muted">
+                                        @user.CreatedAt.ToString("MMM dd, yyyy")
+                                    </td>
+
+                                    <!-- Status -->
+                                    <td>
+                                        @if (user.IsBlocked)
+                                        {
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                                <i class="bi bi-slash-circle me-1"></i>Blocked
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                                <i class="bi bi-check-circle me-1"></i>Active
+                                            </span>
+                                        }
+                                    </td>
+
+                                    <!-- Actions: Block button is hidden for Admins and for Current User -->
+                                    <td class="text-end pe-3">
+                                        @if (user.IsAdmin || isSelf)
+                                        {
+                                            <span class="badge bg-light text-muted border" title="Admin accounts cannot be blocked">
+                                                @(isSelf ? "You (Admin)" : "Protected Admin")
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            @if (!user.IsBlocked)
+                                            {
+                                                <button type="button" 
+                                                        class="btn btn-outline-danger btn-sm"
+                                                        data-bs-toggle="modal" 
+                                                        data-bs-target="#confirmModal"
+                                                        data-confirm-title="Block User Account"
+                                                        data-confirm-message="Are you sure you want to block user '@user.FullName'? They will be immediately blocked from signing in, creating listings, and transacting."
+                                                        data-confirm-action="@Url.Action("Block", "Users", new { area = "Admin", id = user.Id })"
+                                                        data-confirm-btn-text="Block User"
+                                                        data-confirm-btn-class="btn-danger">
+                                                    <i class="bi bi-slash-circle me-1"></i>Block
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" 
+                                                        class="btn btn-outline-success btn-sm"
+                                                        data-bs-toggle="modal" 
+                                                        data-bs-target="#confirmModal"
+                                                        data-confirm-title="Unblock User Account"
+                                                        data-confirm-message="Are you sure you want to unblock user '@user.FullName'? Their access to the marketplace will be restored."
+                                                        data-confirm-action="@Url.Action("Unblock", "Users", new { area = "Admin", id = user.Id })"
+                                                        data-confirm-btn-text="Unblock User"
+                                                        data-confirm-btn-class="btn-success">
+                                                    <i class="bi bi-check-circle me-1"></i>Unblock
+                                                </button>
+                                            }
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Pagination -->
+    @if (Model.Pagination != null && Model.Pagination.TotalPages > 1)
+    {
+        <partial name="_Pagination" model="@Model.Pagination" />
+    }
+</div>

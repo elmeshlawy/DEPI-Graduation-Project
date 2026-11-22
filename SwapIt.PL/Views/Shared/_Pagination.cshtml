@@ -1,0 +1,106 @@
+@model SwapIt.PL.ViewModels.PaginationViewModel
+
+@if (Model.TotalPages > 1)
+{
+    <nav aria-label="Page navigation" class="mt-4">
+        <ul class="pagination justify-content-center flex-wrap gap-1">
+            @* Previous Page Link *@
+            @if (Model.HasPreviousPage)
+            {
+                var prevParams = new Dictionary<string, string>(Model.RouteValues)
+                {
+                    ["page"] = (Model.CurrentPage - 1).ToString()
+                };
+                <li class="page-item">
+                    <a class="page-link rounded-2" asp-controller="@Model.Controller" asp-action="@Model.Action" asp-all-route-data="@prevParams" aria-label="Previous">
+                        <i class="bi bi-chevron-left"></i>
+                    </a>
+                </li>
+            }
+            else
+            {
+                <li class="page-item disabled">
+                    <span class="page-link rounded-2"><i class="bi bi-chevron-left"></i></span>
+                </li>
+            }
+
+            @* Page Number Links with window *@
+            @{
+                const int windowSize = 2;
+                var startPage = Math.Max(1, Model.CurrentPage - windowSize);
+                var endPage = Math.Min(Model.TotalPages, Model.CurrentPage + windowSize);
+            }
+
+            @if (startPage > 1)
+            {
+                var firstParams = new Dictionary<string, string>(Model.RouteValues)
+                {
+                    ["page"] = "1"
+                };
+                <li class="page-item">
+                    <a class="page-link rounded-2" asp-controller="@Model.Controller" asp-action="@Model.Action" asp-all-route-data="@firstParams">1</a>
+                </li>
+                if (startPage > 2)
+                {
+                    <li class="page-item disabled"><span class="page-link border-0">...</span></li>
+                }
+            }
+
+            @for (int p = startPage; p <= endPage; p++)
+            {
+                var pageParams = new Dictionary<string, string>(Model.RouteValues)
+                {
+                    ["page"] = p.ToString()
+                };
+
+                if (p == Model.CurrentPage)
+                {
+                    <li class="page-item active" aria-current="page">
+                        <span class="page-link rounded-2">@p</span>
+                    </li>
+                }
+                else
+                {
+                    <li class="page-item">
+                        <a class="page-link rounded-2" asp-controller="@Model.Controller" asp-action="@Model.Action" asp-all-route-data="@pageParams">@p</a>
+                    </li>
+                }
+            }
+
+            @if (endPage < Model.TotalPages)
+            {
+                if (endPage < Model.TotalPages - 1)
+                {
+                    <li class="page-item disabled"><span class="page-link border-0">...</span></li>
+                }
+                var lastParams = new Dictionary<string, string>(Model.RouteValues)
+                {
+                    ["page"] = Model.TotalPages.ToString()
+                };
+                <li class="page-item">
+                    <a class="page-link rounded-2" asp-controller="@Model.Controller" asp-action="@Model.Action" asp-all-route-data="@lastParams">@Model.TotalPages</a>
+                </li>
+            }
+
+            @* Next Page Link *@
+            @if (Model.HasNextPage)
+            {
+                var nextParams = new Dictionary<string, string>(Model.RouteValues)
+                {
+                    ["page"] = (Model.CurrentPage + 1).ToString()
+                };
+                <li class="page-item">
+                    <a class="page-link rounded-2" asp-controller="@Model.Controller" asp-action="@Model.Action" asp-all-route-data="@nextParams" aria-label="Next">
+                        <i class="bi bi-chevron-right"></i>
+                    </a>
+                </li>
+            }
+            else
+            {
+                <li class="page-item disabled">
+                    <span class="page-link rounded-2"><i class="bi bi-chevron-right"></i></span>
+                </li>
+            }
+        </ul>
+    </nav>
+}

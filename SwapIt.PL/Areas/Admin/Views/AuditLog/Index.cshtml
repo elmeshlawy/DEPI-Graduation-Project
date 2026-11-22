@@ -1,0 +1,178 @@
+@model SwapIt.PL.ViewModels.Admin.AdminAuditLogIndexViewModel
+@{
+    ViewData["Title"] = "Audit Log";
+    ViewData["BreadcrumbCurrent"] = "Security & Audit Log";
+}
+
+<div class="container-fluid py-2">
+    <!-- Header -->
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1">Audit Trail & Security Logs</h1>
+            <p class="text-muted small mb-0">Immutable record of administrative actions, fee updates, user blocks, and order moderations.</p>
+        </div>
+        <div>
+            <span class="badge bg-secondary-subtle text-secondary border px-3 py-2">
+                <i class="bi bi-shield-lock me-1"></i> Read-Only System Ledger
+            </span>
+        </div>
+    </div>
+
+    <!-- Filter Card -->
+    <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+        <div class="card-body p-3 p-md-4">
+            <form method="get" asp-area="Admin" asp-controller="AuditLog" asp-action="Index">
+                <div class="row g-3 align-items-end">
+                    <!-- Search -->
+                    <div class="col-md-3">
+                        <label asp-for="Filter.Search" class="form-label small fw-semibold text-muted">Keyword Search</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                            <input asp-for="Filter.Search" class="form-control form-control-sm border-start-0" placeholder="Search reason, entity..." />
+                        </div>
+                    </div>
+
+                    <!-- Entity Type -->
+                    <div class="col-sm-6 col-md-2">
+                        <label asp-for="Filter.EntityType" class="form-label small fw-semibold text-muted">Entity Type</label>
+                        <select asp-for="Filter.EntityType" class="form-select form-select-sm">
+                            <option value="">All Entities</option>
+                            @foreach (var et in Model.EntityTypes)
+                            {
+                                <option value="@et" selected="@(Model.Filter.EntityType == et)">@et</option>
+                            }
+                        </select>
+                    </div>
+
+                    <!-- Action -->
+                    <div class="col-sm-6 col-md-2">
+                        <label asp-for="Filter.Action" class="form-label small fw-semibold text-muted">Action</label>
+                        <select asp-for="Filter.Action" class="form-select form-select-sm">
+                            <option value="">All Actions</option>
+                            @foreach (var act in Model.Actions)
+                            {
+                                <option value="@act" selected="@(Model.Filter.Action == act)">@act</option>
+                            }
+                        </select>
+                    </div>
+
+                    <!-- Date Range -->
+                    <div class="col-sm-6 col-md-3">
+                        <label class="form-label small fw-semibold text-muted">Date Range</label>
+                        <div class="input-group input-group-sm">
+                            <input asp-for="Filter.FromDate" class="form-control form-control-sm" placeholder="From" />
+                            <span class="input-group-text bg-light text-muted px-1">to</span>
+                            <input asp-for="Filter.ToDate" class="form-control form-control-sm" placeholder="To" />
+                        </div>
+                    </div>
+
+                    <!-- Submit / Reset -->
+                    <div class="col-sm-6 col-md-2 d-flex gap-2">
+                        <button type="submit" class="btn btn-teal btn-sm shadow-xs flex-grow-1">
+                            <i class="bi bi-funnel me-1"></i> Filter
+                        </button>
+                        <a asp-area="Admin" asp-controller="AuditLog" asp-action="Index" class="btn btn-outline-secondary btn-sm">
+                            Reset
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Audit Log Table Card -->
+    <div class="card border-0 shadow-sm rounded-3 bg-white overflow-hidden mb-4">
+        <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
+            <span class="fw-semibold text-dark">Audit Entries (@Model.Logs.Count())</span>
+            <span class="badge bg-light text-muted border">Page @Model.Pagination.CurrentPage of @(Model.Pagination.TotalPages == 0 ? 1 : Model.Pagination.TotalPages)</span>
+        </div>
+        <div class="card-body p-0">
+            @if (!Model.Logs.Any())
+            {
+                <div class="p-4">
+                    <partial name="_EmptyState" model='new SwapIt.PL.ViewModels.EmptyStateViewModel {
+                        Icon = "bi-journal-x",
+                        Title = "No Audit Records",
+                        Message = "There are no security audit logs matching your current filters."
+                    }' />
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 font-monospace-cells">
+                        <thead class="table-light text-muted small text-uppercase font-sans">
+                            <tr>
+                                <th class="ps-3" style="width: 170px;">Timestamp</th>
+                                <th>Admin User</th>
+                                <th>Action</th>
+                                <th>Entity</th>
+                                <th>Entity ID</th>
+                                <th>Old Value &rarr; New Value</th>
+                                <th class="pe-3">Reason / Context</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var log in Model.Logs)
+                            {
+                                <tr>
+                                    <td class="ps-3 small text-muted text-nowrap font-monospace">
+                                        @log.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")
+                                    </td>
+                                    <td class="small">
+                                        <div class="fw-semibold text-dark">@log.AdminUserName</div>
+                                        <div class="text-muted" style="font-size: 0.72rem;">@log.AdminEmail</div>
+                                    </td>
+                                    <td>
+                                        <span class="badge @(log.Action.Contains("Delete") || log.Action.Contains("Block") || log.Action.Contains("Cancel") || log.Action.Contains("Remove") ? "bg-danger-subtle text-danger border" : log.Action.Contains("Create") || log.Action.Contains("Unblock") ? "bg-success-subtle text-success border border-success-subtle" : "bg-teal-subtle text-teal border border-teal-subtle")">
+                                            @log.Action
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-light text-muted border font-monospace">
+                                            @log.EntityType
+                                        </span>
+                                    </td>
+                                    <td class="small font-monospace text-muted">
+                                        #@log.EntityId
+                                    </td>
+                                    <td class="small" style="max-width: 250px;">
+                                        @if (!string.IsNullOrEmpty(log.OldValue) || !string.IsNullOrEmpty(log.NewValue))
+                                        {
+                                            <div class="text-truncate text-muted" title="@log.OldValue -> @log.NewValue">
+                                                @if (!string.IsNullOrEmpty(log.OldValue))
+                                                {
+                                                    <span class="text-danger text-decoration-line-through me-1">@log.OldValue</span>
+                                                }
+                                                <i class="bi bi-arrow-right text-muted mx-1"></i>
+                                                @if (!string.IsNullOrEmpty(log.NewValue))
+                                                {
+                                                    <span class="text-success fw-medium">@log.NewValue</span>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td class="small text-muted pe-3" style="max-width: 220px;">
+                                        <div class="text-truncate" title="@log.Reason">
+                                            @(string.IsNullOrEmpty(log.Reason) ? "-" : log.Reason)
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Pagination -->
+    @if (Model.Pagination != null && Model.Pagination.TotalPages > 1)
+    {
+        <partial name="_Pagination" model="@Model.Pagination" />
+    }
+</div>

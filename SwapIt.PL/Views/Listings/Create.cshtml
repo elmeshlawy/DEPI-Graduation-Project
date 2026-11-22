@@ -1,0 +1,31 @@
+@model SwapIt.PL.ViewModels.ListingFormViewModel
+@{
+    ViewData["Title"] = "List an Item";
+}
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-lg-9 col-xl-8">
+            <!-- Header -->
+            <div class="mb-4 text-center text-sm-start">
+                <nav aria-label="breadcrumb" class="mb-2">
+                    <ol class="breadcrumb small">
+                        <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Home</a></li>
+                        <li class="breadcrumb-item"><a asp-controller="Listings" asp-action="MyListings">My Listings</a></li>
+                        <li class="breadcrumb-item active" aria-current="page">New Listing</li>
+                    </ol>
+                </nav>
+                <h2 class="fw-bold mb-1">List an Item for Sale or Swap</h2>
+                <p class="text-muted small mb-0">Fill in the details below to share your item with buyers and swappers across Egypt.</p>
+            </div>
+
+            <!-- Form Partial -->
+            @await Html.PartialAsync("_ListingForm", Model)
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @await Html.PartialAsync("_ValidationScripts")
+    <script src="~/js/listing-form.js" asp-append-version="true" nonce="@Context.Items["CspNonce"]"></script>
+}

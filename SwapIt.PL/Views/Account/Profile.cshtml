@@ -1,0 +1,144 @@
+@model SwapIt.PL.ViewModels.ProfileViewModel
+@{
+    ViewData["Title"] = "My Profile";
+    var avatarSrc = !string.IsNullOrEmpty(Model.AvatarPath) ? Model.AvatarPath : "/images/placeholder.svg";
+}
+
+<div class="container py-5">
+    <div class="row g-4">
+        <!-- Account Sidebar / Navigation -->
+        <div class="col-12 col-md-4 col-lg-3">
+            <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
+                <div class="card-body text-center p-4 border-bottom bg-light">
+                    <div class="position-relative d-inline-block mb-3">
+                        <img src="@avatarSrc" id="sidebarAvatarImage" alt="@Model.FullName" class="rounded-circle border shadow-sm object-fit-cover" style="width: 88px; height: 88px;" />
+                    </div>
+                    <h5 class="fw-bold mb-0 text-dark">@Model.FullName</h5>
+                    <div class="text-muted small">@Model.Email</div>
+                    @if (!string.IsNullOrEmpty(Model.Governorate))
+                    {
+                        <div class="text-muted small mt-1">
+                            <i class="bi bi-geo-alt-fill text-teal me-1" style="color: var(--primary-teal);"></i>@Model.Governorate
+                        </div>
+                    }
+                </div>
+                <div class="list-group list-group-flush small">
+                    <a asp-controller="Account" asp-action="Profile" class="list-group-item list-group-item-action py-3 fw-semibold active text-teal" style="background-color: var(--primary-teal-tint); border-color: transparent;">
+                        <i class="bi bi-person me-2"></i>Personal Info
+                    </a>
+                    <a asp-controller="Account" asp-action="ChangePassword" class="list-group-item list-group-item-action py-3">
+                        <i class="bi bi-key me-2 text-muted"></i>Change Password
+                    </a>
+                    <a asp-controller="Addresses" asp-action="Index" class="list-group-item list-group-item-action py-3">
+                        <i class="bi bi-geo-alt me-2 text-muted"></i>Saved Addresses
+                    </a>
+                    <a asp-controller="Listings" asp-action="MyListings" class="list-group-item list-group-item-action py-3">
+                        <i class="bi bi-tag me-2 text-muted"></i>My Listings
+                    </a>
+                    <a asp-controller="SwapProposals" asp-action="Index" class="list-group-item list-group-item-action py-3">
+                        <i class="bi bi-arrow-left-right me-2 text-muted"></i>Swap Proposals
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Profile Form -->
+        <div class="col-12 col-md-8 col-lg-9">
+            <div class="card border-0 shadow-sm rounded-3">
+                <div class="card-header bg-white border-bottom py-3">
+                    <h5 class="fw-bold mb-0">Profile Information</h5>
+                </div>
+                <div class="card-body p-4">
+                    <form asp-controller="Account" asp-action="Profile" method="post" enctype="multipart/form-data" novalidate>
+                        @Html.AntiForgeryToken()
+
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-3 small mb-3"></div>
+
+                        <!-- Avatar Preview & Upload -->
+                        <div class="mb-4 d-flex flex-column flex-sm-row align-items-sm-center gap-4 p-3 bg-light rounded-3 border">
+                            <div class="position-relative">
+                                <img src="@avatarSrc" id="avatarPreviewImage" alt="Avatar Preview" class="rounded-circle border shadow-xs object-fit-cover" style="width: 80px; height: 80px;" />
+                            </div>
+                            <div class="flex-grow-1">
+                                <label asp-for="AvatarFile" class="form-label fw-bold mb-1"></label>
+                                <input asp-for="AvatarFile" class="form-control" type="file" id="avatarFileInput" accept="image/png, image/jpeg, image/webp" />
+                                <div class="form-text text-muted small">Supports JPG, PNG or WEBP (Max 2MB). Recommended square aspect ratio.</div>
+                            </div>
+                        </div>
+
+                        <div class="row g-3">
+                            <!-- Full Name -->
+                            <div class="col-12 col-sm-6">
+                                <label asp-for="FullName" class="form-label"></label>
+                                <input asp-for="FullName" class="form-control" />
+                                <span asp-validation-for="FullName" class="text-danger small mt-1 d-block"></span>
+                            </div>
+
+                            <!-- Email (Read-only) -->
+                            <div class="col-12 col-sm-6">
+                                <label asp-for="Email" class="form-label"></label>
+                                <input asp-for="Email" class="form-control bg-light" readonly title="Email cannot be changed" />
+                                <div class="form-text text-muted" style="font-size: 0.775rem;">Contact support if you need to update your email.</div>
+                            </div>
+
+                            <!-- Phone Number -->
+                            <div class="col-12 col-sm-6">
+                                <label asp-for="PhoneNumber" class="form-label"></label>
+                                <input asp-for="PhoneNumber" class="form-control" placeholder="010XXXXXXXX" />
+                                <span asp-validation-for="PhoneNumber" class="text-danger small mt-1 d-block"></span>
+                            </div>
+
+                            <!-- Default Governorate -->
+                            <div class="col-12 col-sm-6">
+                                <label asp-for="Governorate" class="form-label"></label>
+                                <select asp-for="Governorate" class="form-select">
+                                    <option value="">Select your default governorate</option>
+                                    <option value="Cairo">Cairo</option>
+                                    <option value="Giza">Giza</option>
+                                    <option value="Alexandria">Alexandria</option>
+                                    <option value="Dakahlia">Dakahlia</option>
+                                    <option value="Red Sea">Red Sea</option>
+                                    <option value="Beheira">Beheira</option>
+                                    <option value="Fayoum">Fayoum</option>
+                                    <option value="Gharbia">Gharbia</option>
+                                    <option value="Ismailia">Ismailia</option>
+                                    <option value="Menofia">Menofia</option>
+                                    <option value="Minya">Minya</option>
+                                    <option value="Qaliubiya">Qaliubiya</option>
+                                    <option value="New Valley">New Valley</option>
+                                    <option value="Suez">Suez</option>
+                                    <option value="Aswan">Aswan</option>
+                                    <option value="Assiut">Assiut</option>
+                                    <option value="Beni Suef">Beni Suef</option>
+                                    <option value="Port Said">Port Said</option>
+                                    <option value="Damietta">Damietta</option>
+                                    <option value="Sharkia">Sharkia</option>
+                                    <option value="South Sinai">South Sinai</option>
+                                    <option value="Kafr Al-Sheikh">Kafr Al-Sheikh</option>
+                                    <option value="Matrouh">Matrouh</option>
+                                    <option value="Luxor">Luxor</option>
+                                    <option value="Qena">Qena</option>
+                                    <option value="North Sinai">North Sinai</option>
+                                    <option value="Sohag">Sohag</option>
+                                </select>
+                                <span asp-validation-for="Governorate" class="text-danger small mt-1 d-block"></span>
+                            </div>
+                        </div>
+
+                        <hr class="my-4 text-muted opacity-25">
+
+                        <div class="d-flex justify-content-end">
+                            <button type="submit" class="btn btn-primary px-4 py-2" data-loading-text="Saving changes...">
+                                <i class="bi bi-save me-1"></i>Save Changes
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @await Html.PartialAsync("_ValidationScripts")
+}

@@ -1,0 +1,199 @@
+@model SwapIt.PL.ViewModels.BuyerOrderDetailsViewModel
+@{
+    ViewData["Title"] = $"Purchase #{Model.OrderNumber}";
+    var img = !string.IsNullOrEmpty(Model.CoverImagePath) ? Model.CoverImagePath : "/images/placeholder.svg";
+}
+
+<div class="container py-5">
+    <!-- Breadcrumb & Top Bar -->
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb" class="mb-1">
+                <ol class="breadcrumb small">
+                    <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Home</a></li>
+                    <li class="breadcrumb-item"><a asp-controller="Orders" asp-action="Purchases">My Purchases</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">#@Model.OrderNumber</li>
+                </ol>
+            </nav>
+            <h2 class="fw-bold mb-0">Order #@Model.OrderNumber</h2>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            @await Html.PartialAsync("_StatusBadge", Model.Status)
+            @await Html.PartialAsync("_StatusBadge", Model.PaymentStatus)
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Left: Item Summary, Shipping Info, Actions -->
+        <div class="col-12 col-lg-8">
+            <!-- Item Card -->
+            <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+                <h5 class="fw-bold mb-3">Purchased Item</h5>
+                <div class="d-flex flex-column flex-sm-row gap-3 align-items-sm-center pb-3 border-bottom">
+                    <img src="@img" alt="@Model.TitleSnapshot" class="rounded-3 object-fit-cover border" style="width: 100px; height: 100px;" />
+                    <div class="flex-grow-1">
+                        <h5 class="fw-bold mb-1">
+                            <a asp-controller="Listings" asp-action="Details" asp-route-id="@Model.ListingId" class="text-dark text-decoration-none">
+                                @Model.TitleSnapshot
+                            </a>
+                        </h5>
+                        <div class="text-muted small mb-2">
+                            <span>Sold by: <strong>@Model.SellerName</strong></span> • 
+                            <span>Location: @Model.SellerGovernorate, Egypt</span>
+                        </div>
+                        <div class="fs-5 fw-bold text-teal" style="color: var(--primary-teal);">
+                            EGP @(Model.PriceSnapshot?.ToString("N0") ?? "0")
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Price Breakdown (Buyer view: NO COMMISSION SHOWN) -->
+                <div class="mt-3 small">
+                    <div class="d-flex justify-content-between text-muted mb-1">
+                        <span>Item Subtotal</span>
+                        <span class="text-dark fw-semibold">EGP @(Model.PriceSnapshot?.ToString("N0") ?? "0")</span>
+                    </div>
+                    <div class="d-flex justify-content-between text-muted mb-1">
+                        <span>Courier Delivery Fee</span>
+                        <span class="text-dark fw-semibold">EGP @Model.ShippingFee.ToString("N0")</span>
+                    </div>
+                    <hr class="my-2">
+                    <div class="d-flex justify-content-between fs-6 fw-bold text-dark">
+                        <span>Total Paid</span>
+                        <span class="text-teal" style="color: var(--primary-teal);">EGP @Model.TotalPaid.ToString("N0")</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Courier & Shipping Status Card -->
+            <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+                <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-truck text-teal" style="color: var(--primary-teal);"></i>
+                    Shipping & Delivery Details
+                </h5>
+
+                <div class="row g-3 small">
+                    <div class="col-12 col-sm-6">
+                        <div class="text-muted">Delivery Address</div>
+                        <div class="fw-semibold text-dark">@Model.DeliveryAddress</div>
+                        <div class="text-muted">@Model.DeliveryGovernorate, Egypt</div>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <div class="text-muted">Courier / Tracking</div>
+                        @if (!string.IsNullOrEmpty(Model.TrackingNumber))
+                        {
+                            <div class="fw-bold text-dark fs-6">
+                                @(Model.CourierName ?? "Courier Partner"): <span class="font-monospace text-primary">@Model.TrackingNumber</span>
+                            </div>
+                            @if (Model.ShippedAt.HasValue)
+                            {
+                                <div class="text-muted small">Dispatched: @Model.ShippedAt.Value.ToString("MMM dd, yyyy")</div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="text-muted fst-italic">Tracking number will be assigned once dispatched by seller.</div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Order Timeline -->
+            <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+                <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-clock-history text-teal" style="color: var(--primary-teal);"></i>
+                    Order Status History
+                </h5>
+                @await Html.PartialAsync("_OrderTimeline", Model.StatusHistories)
+            </div>
+        </div>
+
+        <!-- Right: Action Center & Seller Box -->
+        <div class="col-12 col-lg-4">
+            <!-- Action Card -->
+            <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+                <h5 class="fw-bold mb-3">Order Actions</h5>
+
+                <div class="d-grid gap-2">
+                    @* Confirm Receipt (Only when Delivered) *@
+                    @if (Model.CanConfirmReceipt)
+                    {
+                        <form asp-controller="Orders" asp-action="ConfirmReceipt" asp-route-id="@Model.OrderId" method="post">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-accent w-100 py-2 fw-semibold" data-loading-text="Confirming receipt...">
+                                <i class="bi bi-check2-circle me-1"></i> Confirm Receipt & Release Funds
+                            </button>
+                        </form>
+                        <div class="small text-muted text-center mt-1">
+                            Please only tap this after opening and approving your item.
+                        </div>
+                    }
+
+                    @* Leave Review (Only when Completed) *@
+                    @if (Model.CanReview)
+                    {
+                        @if (!Model.HasReviewed)
+                        {
+                            <a asp-controller="Reviews" asp-action="Create" asp-route-orderId="@Model.OrderId" class="btn btn-primary py-2 fw-semibold">
+                                <i class="bi bi-star-fill me-1"></i> Leave a Review
+                            </a>
+                        }
+                        else
+                        {
+                            <div class="alert alert-success small mb-0 text-center py-2">
+                                <i class="bi bi-check-circle-fill me-1"></i> You've reviewed this transaction!
+                            </div>
+                        }
+                    }
+
+                    @* Cancel Order (Only when Pending/Confirmed) *@
+                    @if (Model.CanCancel)
+                    {
+                        <button type="button" class="btn btn-outline-danger py-2 fw-semibold"
+                                data-bs-toggle="modal"
+                                data-bs-target="#confirmModal"
+                                data-confirm-title="Cancel Purchase"
+                                data-confirm-message="Are you sure you want to cancel order #@Model.OrderNumber? Any simulated payment held will be refunded."
+                                data-confirm-action="@Url.Action("Cancel", "Orders", new { id = Model.OrderId })"
+                                data-confirm-btn-text="Cancel Order"
+                                data-confirm-btn-class="btn-danger">
+                            <i class="bi bi-x-circle me-1"></i> Cancel Order
+                        </button>
+                    }
+
+                    @* Report a Problem *@
+                    @if (Model.CanReport)
+                    {
+                        <a asp-controller="Reports" asp-action="Create" asp-route-targetType="Order" asp-route-targetId="@Model.OrderId" class="btn btn-light border py-2 text-muted small">
+                            <i class="bi bi-flag me-1"></i> Report an Issue
+                        </a>
+                    }
+                </div>
+            </div>
+
+            <!-- Seller Info Box (Privacy Protection) -->
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+                <h6 class="filter-group-title mb-3">Seller Information</h6>
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <div class="avatar-placeholder rounded-circle bg-teal text-white d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; background-color: var(--primary-teal);">
+                        <i class="bi bi-person-fill fs-5"></i>
+                    </div>
+                    <div>
+                        <h6 class="fw-bold mb-0 text-dark">@Model.SellerName</h6>
+                        <div class="small text-muted mb-1">
+                            <i class="bi bi-geo-alt-fill text-teal me-1" style="color: var(--primary-teal);"></i>@Model.SellerGovernorate, Egypt
+                        </div>
+                        @await Html.PartialAsync("_Stars", Model.SellerRating)
+                    </div>
+                </div>
+
+                <div class="p-2 bg-light rounded-2 border small text-muted">
+                    <i class="bi bi-shield-check text-success me-1"></i>
+                    Private contact details are protected under SwapIt community policies.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

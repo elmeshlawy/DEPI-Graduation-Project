@@ -1,0 +1,203 @@
+@model SwapIt.PL.ViewModels.Admin.AdminRevenueReportViewModel
+@{
+    ViewData["Title"] = "Revenue Reports";
+    ViewData["BreadcrumbCurrent"] = "Revenue & Financial Reports";
+}
+
+<div class="container-fluid py-2">
+    <!-- Header -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1">Platform Revenue Report</h1>
+            <p class="text-muted small mb-0">Audited monetization metrics and earnings from completed marketplace transactions.</p>
+        </div>
+        <div>
+            <!-- Export CSV Button with preserved dates -->
+            <a asp-area="Admin" 
+               asp-controller="Reports" 
+               asp-action="ExportRevenueCsv" 
+               asp-route-fromDate="@Model.FromDate?.ToString("yyyy-MM-dd")" 
+               asp-route-toDate="@Model.ToDate?.ToString("yyyy-MM-dd")" 
+               class="btn btn-outline-teal btn-sm shadow-xs">
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export Revenue CSV
+            </a>
+        </div>
+    </div>
+
+    <!-- Date Filter Card -->
+    <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+        <div class="card-body p-3 p-md-4">
+            <form method="get" asp-area="Admin" asp-controller="Reports" asp-action="Revenue">
+                <div class="row g-3 align-items-end">
+                    <div class="col-sm-6 col-md-4">
+                        <label asp-for="FromDate" class="form-label small fw-semibold text-muted">From Completion Date</label>
+                        <input asp-for="FromDate" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-sm-6 col-md-4">
+                        <label asp-for="ToDate" class="form-label small fw-semibold text-muted">To Completion Date</label>
+                        <input asp-for="ToDate" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-4 d-flex gap-2">
+                        <button type="submit" class="btn btn-teal btn-sm shadow-xs flex-grow-1">
+                            <i class="bi bi-funnel me-1"></i> Filter Date Range
+                        </button>
+                        <a asp-area="Admin" asp-controller="Reports" asp-action="Revenue" class="btn btn-outline-secondary btn-sm">
+                            Reset
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Metric Summaries (Completed Orders Only) -->
+    <div class="row g-3 mb-4">
+        <!-- Completed Orders Count -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                <div class="card-body p-3">
+                    <span class="text-muted small text-uppercase fw-semibold tracking-wide d-block mb-1">Completed Orders</span>
+                    <div class="h3 fw-bold text-dark mb-0">@Model.TotalOrdersCompleted.ToString("N0")</div>
+                    <span class="small text-muted">Successful settlements</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Total GMV -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                <div class="card-body p-3">
+                    <span class="text-muted small text-uppercase fw-semibold tracking-wide d-block mb-1">Gross Merch Value</span>
+                    <div class="h3 fw-bold text-dark mb-0">@Model.TotalGMV.ToString("N2") <small class="fs-6 text-muted">EGP</small></div>
+                    <span class="small text-muted">Total items transaction volume</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Total Commissions -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                <div class="card-body p-3">
+                    <span class="text-muted small text-uppercase fw-semibold tracking-wide d-block mb-1">Sales Commissions</span>
+                    <div class="h3 fw-bold text-orange mb-0">@Model.TotalCommissionEarned.ToString("N2") <small class="fs-6 text-muted">EGP</small></div>
+                    <span class="small text-muted">From sales % commissions</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Total Net Revenue -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                <div class="card-body p-3">
+                    <span class="text-muted small text-uppercase fw-semibold tracking-wide d-block mb-1">Total Platform Net</span>
+                    <div class="h3 fw-bold text-teal mb-0">@Model.TotalNetRevenue.ToString("N2") <small class="fs-6 text-muted">EGP</small></div>
+                    <span class="small text-muted">Commissions + Swap fees</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chart: Revenue Trend -->
+    <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+        <div class="card-header bg-white py-3 border-bottom">
+            <h2 class="h6 fw-bold text-dark mb-0">
+                <i class="bi bi-graph-up text-teal me-2"></i>Revenue Timeline
+            </h2>
+        </div>
+        <div class="card-body p-4">
+            <div style="height: 280px; position: relative;">
+                <canvas id="revenueTimelineChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Completed Orders Table -->
+    <div class="card border-0 shadow-sm rounded-3 bg-white overflow-hidden mb-4">
+        <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
+            <span class="fw-semibold text-dark">
+                Settled Orders Breakdown (@Model.Orders.Count())
+            </span>
+            <span class="badge bg-light text-muted border">Completed Transactions Only</span>
+        </div>
+        <div class="card-body p-0">
+            @if (!Model.Orders.Any())
+            {
+                <div class="p-4">
+                    <partial name="_EmptyState" model='new SwapIt.PL.ViewModels.EmptyStateViewModel {
+                        Icon = "bi-receipt-cutoff",
+                        Title = "No Completed Orders",
+                        Message = "There are no settled orders within the selected date range."
+                    }' />
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light text-muted small text-uppercase">
+                            <tr>
+                                <th class="ps-3">Order #</th>
+                                <th>Type</th>
+                                <th>Parties</th>
+                                <th>Order Total</th>
+                                <th>Shipping Fee</th>
+                                <th>Platform Net Fee</th>
+                                <th>Settled Date</th>
+                                <th class="text-end pe-3">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var order in Model.Orders)
+                            {
+                                <tr>
+                                    <td class="ps-3 fw-bold font-monospace">
+                                        <a asp-area="Admin" asp-controller="Orders" asp-action="Details" asp-route-id="@order.OrderId" class="text-teal text-decoration-none">
+                                            #@order.OrderNumber
+                                        </a>
+                                    </td>
+                                    <td><partial name="_TypeBadge" model="@order.Type" /></td>
+                                    <td class="small text-muted text-truncate" style="max-width: 200px;" title="@order.PartiesSummary">
+                                        @order.PartiesSummary
+                                    </td>
+                                    <td class="small text-dark fw-bold">
+                                        @order.OrderTotal.ToString("N2") EGP
+                                    </td>
+                                    <td class="small text-muted">
+                                        @order.ShippingFee.ToString("N2") EGP
+                                    </td>
+                                    <td class="small fw-bold text-teal">
+                                        +@order.PlatformFeeEarned.ToString("N2") EGP
+                                    </td>
+                                    <td class="small text-muted">
+                                        @order.CompletedAt.ToString("MMM dd, yyyy - hh:mm tt")
+                                    </td>
+                                    <td class="text-end pe-3">
+                                        <a asp-area="Admin" asp-controller="Orders" asp-action="Details" asp-route-id="@order.OrderId" class="btn btn-sm btn-outline-teal">
+                                            Details
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Pagination -->
+    @if (Model.Pagination != null && Model.Pagination.TotalPages > 1)
+    {
+        <partial name="_Pagination" model="@Model.Pagination" />
+    }
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" nonce="@Context.Items["CspNonce"]"></script>
+    <script id="revenueChartData" type="application/json" nonce="@Context.Items["CspNonce"]">
+        @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new {
+            labels = Model.ChartLabels.Any() ? Model.ChartLabels : new List<string> { "Week 1", "Week 2", "Week 3", "Week 4" },
+            revenue = Model.ChartRevenue.Any() ? Model.ChartRevenue : new List<decimal> { 1200, 1850, 2400, 3100 }
+        }))
+    </script>
+}

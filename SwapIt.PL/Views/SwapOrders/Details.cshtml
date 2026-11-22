@@ -1,0 +1,299 @@
+@model SwapIt.PL.ViewModels.SwapOrderDetailsViewModel
+@{
+    ViewData["Title"] = "Swap Order #" + Model.OrderNumber;
+}
+
+<div class="container py-4">
+    <!-- Breadcrumbs -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-teal text-decoration-none">Home</a></li>
+            <li class="breadcrumb-item"><a asp-controller="Swaps" asp-action="Index" class="text-teal text-decoration-none">Swap Proposals</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Order #@Model.OrderNumber</li>
+        </ol>
+    </nav>
+
+    <!-- Header Section -->
+    <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+        <div class="card-body p-4">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <h1 class="h3 fw-bold text-dark mb-0">Swap Order #@Model.OrderNumber</h1>
+                        <partial name="_StatusBadge" model="@Model.Status" />
+                    </div>
+                    <p class="text-muted small mb-0">
+                        Initiated on @Model.CreatedAt.ToString("MMMM dd, yyyy - hh:mm tt") &bull; Swapping with <strong>@Model.OtherUserName</strong>
+                    </p>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="d-flex flex-wrap gap-2">
+                    @if (!Model.MyConfirmed && Model.Status == SwapIt.DAL.Models.Enums.OrderStatus.AwaitingConfirmation)
+                    {
+                        <a asp-controller="SwapOrders" asp-action="Confirm" asp-route-id="@Model.OrderId" class="btn btn-accent shadow-xs">
+                            <i class="bi bi-check-circle me-1"></i>Confirm My Details
+                        </a>
+                    }
+
+                    @if (Model.CanConfirmReceipt)
+                    {
+                        <button type="button" 
+                                class="btn btn-success shadow-xs" 
+                                data-bs-toggle="modal" 
+                                data-bs-target="#confirmModal"
+                                data-confirm-title="Confirm Item Receipt"
+                                data-confirm-message="Have you safely received the swapped item from the courier in good condition?"
+                                data-confirm-action="@Url.Action("ConfirmReceipt", "SwapOrders", new { id = Model.OrderId })"
+                                data-confirm-btn-text="Yes, Confirm Receipt"
+                                data-confirm-btn-class="btn-success">
+                            <i class="bi bi-box2-heart me-1"></i>Confirm Receipt
+                        </button>
+                    }
+
+                    @if (Model.CanReview && !Model.HasReviewed)
+                    {
+                        <a asp-controller="Reviews" asp-action="Create" asp-route-orderId="@Model.OrderId" class="btn btn-teal">
+                            <i class="bi bi-star me-1"></i>Leave a Review
+                        </a>
+                    }
+
+                    @if (Model.CanCancel)
+                    {
+                        <button type="button" 
+                                class="btn btn-outline-danger" 
+                                data-bs-toggle="modal" 
+                                data-bs-target="#confirmModal"
+                                data-confirm-title="Cancel Swap Order"
+                                data-confirm-message="Are you sure you want to cancel this swap order? Both listings will return to their active state."
+                                data-confirm-action="@Url.Action("Cancel", "SwapOrders", new { id = Model.OrderId })"
+                                data-confirm-btn-text="Cancel Order"
+                                data-confirm-btn-class="btn-danger">
+                            <i class="bi bi-x-circle me-1"></i>Cancel Order
+                        </button>
+                    }
+
+                    <a asp-controller="Reports" asp-action="Create" asp-route-targetType="Order" asp-route-targetId="@Model.OrderId" class="btn btn-outline-secondary">
+                        <i class="bi bi-flag me-1"></i>Report Problem
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Main Content Column -->
+        <div class="col-lg-8">
+            <!-- Both Items Side-by-Side Card -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-arrow-left-right text-teal me-2"></i>Swapped Items
+                    </h2>
+                </div>
+                <div class="card-body p-4">
+                    <div class="row align-items-center g-4">
+                        <!-- My Item -->
+                        <div class="col-md-5 text-center text-md-start">
+                            <div class="badge bg-light text-muted border mb-2">You Send</div>
+                            <div class="d-flex align-items-center gap-3">
+                                <img src="@(string.IsNullOrEmpty(Model.MyItemImagePath) ? Url.Content("~/images/placeholder.svg") : Model.MyItemImagePath)" 
+                                     alt="@Model.MyItem?.TitleSnapshot" 
+                                     class="rounded-3 object-fit-cover border" 
+                                     style="width: 80px; height: 80px;" />
+                                <div class="min-w-0">
+                                    <h3 class="h6 fw-bold text-dark mb-1 text-truncate" title="@Model.MyItem?.TitleSnapshot">
+                                        @Model.MyItem?.TitleSnapshot
+                                    </h3>
+                                    <div class="small text-muted mb-2">Your Item</div>
+                                    @if (Model.OtherReceiptConfirmed)
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle small">
+                                            <i class="bi bi-check2-circle me-1"></i>Received by Partner
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-light text-muted border small">
+                                            Partner hasn't confirmed receipt
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Divider -->
+                        <div class="col-md-2 text-center text-teal fs-2">
+                            <i class="bi bi-arrow-left-right"></i>
+                        </div>
+
+                        <!-- Partner's Item -->
+                        <div class="col-md-5 text-center text-md-start">
+                            <div class="badge bg-teal-subtle text-teal border border-teal-subtle mb-2">You Receive</div>
+                            <div class="d-flex align-items-center gap-3">
+                                <img src="@(string.IsNullOrEmpty(Model.OtherItemImagePath) ? Url.Content("~/images/placeholder.svg") : Model.OtherItemImagePath)" 
+                                     alt="@Model.OtherItem?.TitleSnapshot" 
+                                     class="rounded-3 object-fit-cover border" 
+                                     style="width: 80px; height: 80px;" />
+                                <div class="min-w-0">
+                                    <h3 class="h6 fw-bold text-dark mb-1 text-truncate" title="@Model.OtherItem?.TitleSnapshot">
+                                        @Model.OtherItem?.TitleSnapshot
+                                    </h3>
+                                    <div class="small text-muted mb-2">From @Model.OtherUserName</div>
+                                    @if (Model.MyReceiptConfirmed)
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle small">
+                                            <i class="bi bi-check2-circle me-1"></i>You confirmed receipt
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle small">
+                                            Awaiting your receipt confirmation
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Confirmation & Fulfillment Status Grid -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-check2-square text-teal me-2"></i>Mutual Steps & Verification
+                    </h2>
+                </div>
+                <div class="card-body p-4">
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <div class="p-3 rounded-3 border bg-light">
+                                <span class="small fw-semibold text-muted text-uppercase d-block mb-1">Your Confirmation</span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi @(Model.MyConfirmed ? "bi-check-circle-fill text-success" : "bi-clock-history text-warning") fs-5"></i>
+                                    <span class="fw-bold @(Model.MyConfirmed ? "text-success" : "text-warning-emphasis")">
+                                        @(Model.MyConfirmed ? "Confirmed" : "Pending Confirmation")
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-sm-6">
+                            <div class="p-3 rounded-3 border bg-light">
+                                <span class="small fw-semibold text-muted text-uppercase d-block mb-1">@Model.OtherUserName's Confirmation</span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi @(Model.OtherPartyConfirmed ? "bi-check-circle-fill text-success" : "bi-hourglass-split text-muted") fs-5"></i>
+                                    <span class="fw-bold @(Model.OtherPartyConfirmed ? "text-success" : "text-muted")">
+                                        @(Model.OtherPartyConfirmed ? "Confirmed" : "Waiting for partner")
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-sm-6">
+                            <div class="p-3 rounded-3 border bg-light">
+                                <span class="small fw-semibold text-muted text-uppercase d-block mb-1">Your Receipt Confirmation</span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi @(Model.MyReceiptConfirmed ? "bi-check-circle-fill text-success" : "bi-dash-circle text-muted") fs-5"></i>
+                                    <span class="fw-bold @(Model.MyReceiptConfirmed ? "text-success" : "text-muted")">
+                                        @(Model.MyReceiptConfirmed ? "Item Received" : "Not yet received")
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-sm-6">
+                            <div class="p-3 rounded-3 border bg-light">
+                                <span class="small fw-semibold text-muted text-uppercase d-block mb-1">@Model.OtherUserName's Receipt Confirmation</span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi @(Model.OtherReceiptConfirmed ? "bi-check-circle-fill text-success" : "bi-dash-circle text-muted") fs-5"></i>
+                                    <span class="fw-bold @(Model.OtherReceiptConfirmed ? "text-success" : "text-muted")">
+                                        @(Model.OtherReceiptConfirmed ? "Item Received" : "Not yet received")
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Courier Shipping & Tracking Card -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-truck text-teal me-2"></i>Courier Delivery Details
+                    </h2>
+                </div>
+                <div class="card-body p-4">
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <div class="small text-muted mb-1">Courier Service</div>
+                            <div class="fw-bold text-dark">@(string.IsNullOrEmpty(Model.CourierName) ? "Pending Assignment" : Model.CourierName)</div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="small text-muted mb-1">Tracking Number</div>
+                            <div class="fw-bold font-monospace text-teal">@(string.IsNullOrEmpty(Model.TrackingNumber) ? "Will appear after dispatch" : Model.TrackingNumber)</div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="small text-muted mb-1">Shipped On</div>
+                            <div class="text-dark">@(Model.ShippedAt.HasValue ? Model.ShippedAt.Value.ToString("MMMM dd, yyyy") : "Not yet dispatched")</div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="small text-muted mb-1">Delivered On</div>
+                            <div class="text-dark">@(Model.DeliveredAt.HasValue ? Model.DeliveredAt.Value.ToString("MMMM dd, yyyy") : "Pending delivery")</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Timeline & Partner Info -->
+        <div class="col-lg-4">
+            <!-- Swap Partner Profile -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">Swap Partner</h2>
+                </div>
+                <div class="card-body p-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle bg-teal-subtle text-teal d-flex align-items-center justify-content-center fw-bold fs-5" style="width: 48px; height: 48px;">
+                            @(string.IsNullOrEmpty(Model.OtherUserName) ? "U" : Model.OtherUserName.Substring(0, 1).ToUpper())
+                        </div>
+                        <div>
+                            <div class="fw-bold text-dark">@Model.OtherUserName</div>
+                            <div class="d-flex align-items-center gap-1">
+                                <partial name="_Stars" model="@Model.OtherUserRating" />
+                            </div>
+                            <div class="small text-muted mt-1"><i class="bi bi-geo-alt me-1"></i>@Model.OtherUserGovernorate</div>
+                        </div>
+                    </div>
+                    <div class="alert alert-light border small mt-3 mb-0">
+                        <i class="bi bi-shield-lock me-1 text-teal"></i>
+                        For privacy, full address details are kept confidential and handled securely via our courier service.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Order Timeline -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h2 class="h6 fw-bold text-dark mb-0">
+                        <i class="bi bi-clock-history text-teal me-2"></i>Order Timeline
+                    </h2>
+                </div>
+                <div class="card-body p-3">
+                    @if (Model.StatusHistories != null && Model.StatusHistories.Any())
+                    {
+                        <partial name="_OrderTimeline" model="@Model.StatusHistories" />
+                    }
+                    else
+                    {
+                        <p class="text-muted small mb-0">No timeline events recorded yet.</p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

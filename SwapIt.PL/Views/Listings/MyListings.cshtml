@@ -1,0 +1,186 @@
+@model SwapIt.PL.ViewModels.MyListingsViewModel
+@{
+    ViewData["Title"] = "My Listings";
+}
+
+<div class="container py-5">
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">My Listings</h2>
+            <p class="text-muted small mb-0">Track performance, manage statuses, and edit your marketplace items.</p>
+        </div>
+        <a asp-controller="Listings" asp-action="Create" class="btn btn-accent shadow-xs">
+            <i class="bi bi-plus-lg me-1"></i> List New Item
+        </a>
+    </div>
+
+    <!-- Status Filter Tabs -->
+    <ul class="nav nav-pills mb-4 gap-1 p-1 bg-white rounded-3 shadow-xs border d-inline-flex">
+        <li class="nav-item">
+            <a class="nav-link py-2 px-3 small fw-semibold @(Model.ActiveTab == "all" || string.IsNullOrEmpty(Model.ActiveTab) ? "active bg-teal" : "text-muted")" asp-controller="Listings" asp-action="MyListings" asp-route-status="all">
+                All (@Model.AllCount)
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link py-2 px-3 small fw-semibold @(Model.ActiveTab == "active" ? "active bg-teal" : "text-muted")" asp-controller="Listings" asp-action="MyListings" asp-route-status="active">
+                Active (@Model.ActiveCount)
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link py-2 px-3 small fw-semibold @(Model.ActiveTab == "reserved" ? "active bg-teal" : "text-muted")" asp-controller="Listings" asp-action="MyListings" asp-route-status="reserved">
+                Reserved (@Model.ReservedCount)
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link py-2 px-3 small fw-semibold @(Model.ActiveTab == "sold" ? "active bg-teal" : "text-muted")" asp-controller="Listings" asp-action="MyListings" asp-route-status="sold">
+                Sold (@Model.SoldCount)
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link py-2 px-3 small fw-semibold @(Model.ActiveTab == "swapped" ? "active bg-teal" : "text-muted")" asp-controller="Listings" asp-action="MyListings" asp-route-status="swapped">
+                Swapped (@Model.SwappedCount)
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link py-2 px-3 small fw-semibold @(Model.ActiveTab == "inactive" ? "active bg-teal" : "text-muted")" asp-controller="Listings" asp-action="MyListings" asp-route-status="inactive">
+                Inactive (@Model.InactiveCount)
+            </a>
+        </li>
+    </ul>
+
+    <!-- Listings Table / Cards -->
+    @if (Model.Listings != null && Model.Listings.Any())
+    {
+        <div class="row g-3">
+            @foreach (var item in Model.Listings)
+            {
+                var coverImg = !string.IsNullOrEmpty(item.CoverImagePath) ? item.CoverImagePath : "/images/placeholder.svg";
+                var isLocked = !item.CanEdit;
+
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm rounded-3 p-3 bg-white @(item.Status != SwapIt.DAL.Models.Enums.ListingStatus.Active ? "bg-light bg-opacity-50" : "")">
+                        <div class="row align-items-center g-3">
+                            <!-- Image -->
+                            <div class="col-auto">
+                                <a asp-controller="Listings" asp-action="Details" asp-route-id="@item.Id" class="d-block rounded-2 overflow-hidden position-relative" style="width: 100px; height: 80px;">
+                                    <img src="@coverImg" alt="@item.Title" class="w-100 h-100 object-fit-cover" />
+                                    @if (item.Status == SwapIt.DAL.Models.Enums.ListingStatus.Reserved)
+                                    {
+                                        <span class="badge bg-primary position-absolute bottom-0 start-0 m-1" style="font-size: 0.65rem;">Reserved</span>
+                                    }
+                                </a>
+                            </div>
+
+                            <!-- Info -->
+                            <div class="col">
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    @await Html.PartialAsync("_TypeBadge", item.ListingType)
+                                    @await Html.PartialAsync("_StatusBadge", item.Status)
+                                    @if (item.HasOpenOrder)
+                                    {
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="Active checkout or swap order pending completion">
+                                            <i class="bi bi-lock-fill me-1"></i>Open Order in Progress
+                                        </span>
+                                    }
+                                </div>
+
+                                <h5 class="fw-bold mb-1">
+                                    <a asp-controller="Listings" asp-action="Details" asp-route-id="@item.Id" class="text-dark text-decoration-none">
+                                        @item.Title
+                                    </a>
+                                </h5>
+
+                                <div class="d-flex flex-wrap align-items-center gap-3 text-muted small">
+                                    @if (item.Price.HasValue)
+                                    {
+                                        <span class="fw-bold text-teal" style="color: var(--primary-teal);">EGP @item.Price.Value.ToString("N0")</span>
+                                    }
+                                    <span><i class="bi bi-geo-alt me-1"></i>@item.Governorate</span>
+                                    <span><i class="bi bi-calendar3 me-1"></i>@item.CreatedAt.ToString("MMM dd, yyyy")</span>
+                                    @if (item.OpenProposalsCount > 0)
+                                    {
+                                        <span class="badge bg-accent-tint text-accent" style="background-color: var(--accent-orange-tint); color: var(--accent-orange);">
+                                            <i class="bi bi-arrow-left-right me-1"></i>@item.OpenProposalsCount Swap Proposals
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+
+                            <!-- Actions -->
+                            <div class="col-12 col-md-auto text-md-end">
+                                <div class="d-flex flex-wrap gap-2 justify-content-md-end">
+                                    <!-- Edit Button (Disabled visually if locked) -->
+                                    @if (item.CanEdit)
+                                    {
+                                        <a asp-controller="Listings" asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-light border" title="Edit listing details">
+                                            <i class="bi bi-pencil me-1"></i>Edit
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-light border text-muted opacity-50" disabled title="Cannot edit a listing with an active order or in reserved/sold state">
+                                            <i class="bi bi-lock me-1"></i>Edit
+                                        </button>
+                                    }
+
+                                    <!-- Deactivate / Reactivate -->
+                                    @if (item.Status == SwapIt.DAL.Models.Enums.ListingStatus.Active)
+                                    {
+                                        <form asp-controller="Listings" asp-action="Deactivate" asp-route-id="@item.Id" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary" title="Hide this listing from the marketplace">
+                                                <i class="bi bi-pause-circle me-1"></i>Deactivate
+                                            </button>
+                                        </form>
+                                    }
+                                    else if (item.Status == SwapIt.DAL.Models.Enums.ListingStatus.Inactive)
+                                    {
+                                        <form asp-controller="Listings" asp-action="Reactivate" asp-route-id="@item.Id" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-outline-success" title="Publish this listing back to the marketplace">
+                                                <i class="bi bi-play-circle me-1"></i>Reactivate
+                                            </button>
+                                        </form>
+                                    }
+
+                                    <!-- Delete Button (triggers modal, disabled if locked) -->
+                                    @if (item.CanDelete)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-danger"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#confirmModal"
+                                                data-confirm-title="Delete Listing"
+                                                data-confirm-message="Are you sure you want to permanently delete '@item.Title'?"
+                                                data-confirm-action="@Url.Action("Delete", "Listings", new { id = item.Id })"
+                                                data-confirm-btn-text="Delete Listing"
+                                                data-confirm-btn-class="btn-danger">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-outline-danger opacity-50" disabled title="Cannot delete listing while reserved or during an open transaction">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        @await Html.PartialAsync("_EmptyState", new SwapIt.PL.ViewModels.EmptyStateViewModel
+        {
+            Icon = "bi-tag",
+            Title = "No listings found in this tab",
+            Message = "You don't have any items matching this status filter. You can create a new listing anytime to start selling or swapping.",
+            ActionText = "List a New Item",
+            ActionController = "Listings",
+            ActionAction = "Create"
+        })
+    }
+</div>

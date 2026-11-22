@@ -1,0 +1,94 @@
+@model SwapIt.DAL.Models.Listing
+
+@{
+    var coverImg = Model.ListingImages?.FirstOrDefault(i => i.IsCover)?.ImagePath 
+                   ?? Model.ListingImages?.FirstOrDefault()?.ImagePath 
+                   ?? "/images/placeholder.svg";
+
+    var isInactiveOrClosed = Model.Status != SwapIt.DAL.Models.Enums.ListingStatus.Active;
+    var cardDimmedClass = isInactiveOrClosed ? "listing-card-dimmed" : "";
+}
+
+<div class="card listing-card card-hover @cardDimmedClass shadow-sm border-0">
+    @* Image Container with Badges *@
+    <div class="image-wrapper">
+        <a asp-controller="Listings" asp-action="Details" asp-route-id="@Model.Id" class="d-block w-100 h-100">
+            <img src="@coverImg" alt="@Model.Title" loading="lazy" />
+        </a>
+
+        @* Status Ribbon if not Active *@
+        @if (Model.Status == SwapIt.DAL.Models.Enums.ListingStatus.Reserved)
+        {
+            <div class="status-ribbon ribbon-reserved">Reserved</div>
+        }
+        else if (Model.Status == SwapIt.DAL.Models.Enums.ListingStatus.Sold)
+        {
+            <div class="status-ribbon ribbon-sold">Sold</div>
+        }
+        else if (Model.Status == SwapIt.DAL.Models.Enums.ListingStatus.Swapped)
+        {
+            <div class="status-ribbon ribbon-swapped">Swapped</div>
+        }
+
+        @* Top Badges (Type & Condition) *@
+        <div class="top-badges">
+            @await Html.PartialAsync("_TypeBadge", Model.ListingType)
+            <span class="badge badge-condition">@Model.Condition.ToString()</span>
+        </div>
+
+        @* Favorite Heart Button (Only if active) *@
+        @if (!isInactiveOrClosed)
+        {
+            <form asp-controller="Favorites" asp-action="Toggle" asp-route-id="@Model.Id" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="favorite-btn-overlay no-loading" title="Save to favorites" aria-label="Favorite">
+                    <i class="bi bi-heart"></i>
+                </button>
+            </form>
+        }
+    </div>
+
+    @* Card Content *@
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-baseline mb-1">
+            @if (Model.ListingType == SwapIt.DAL.Models.Enums.ListingType.Swap)
+            {
+                <span class="card-price text-accent" style="color: var(--accent-orange);">
+                    <i class="bi bi-arrow-left-right me-1"></i>Swap
+                </span>
+            }
+            else if (Model.Price.HasValue)
+            {
+                <span class="card-price">
+                    EGP @Model.Price.Value.ToString("N0")
+                </span>
+            }
+            else
+            {
+                <span class="card-price text-muted">Contact Seller</span>
+            }
+        </div>
+
+        <h3 class="card-title">
+            <a asp-controller="Listings" asp-action="Details" asp-route-id="@Model.Id" class="text-dark text-decoration-none" title="@Model.Title">
+                @Model.Title
+            </a>
+        </h3>
+
+        @if (Model.ListingType != SwapIt.DAL.Models.Enums.ListingType.Sale && !string.IsNullOrWhiteSpace(Model.WantedDescription))
+        {
+            <p class="text-muted small mb-2 text-truncate" title="Wanted: @Model.WantedDescription">
+                <i class="bi bi-arrow-return-right text-accent me-1" style="color: var(--accent-orange);"></i>Wants: @Model.WantedDescription
+            </p>
+        }
+
+        <div class="card-location-time">
+            <span>
+                <i class="bi bi-geo-alt-fill text-teal me-1" style="color: var(--primary-teal);"></i>@Model.Governorate
+            </span>
+            <span>
+                <i class="bi bi-clock me-1"></i>@Model.CreatedAt.ToString("MMM dd")
+            </span>
+        </div>
+    </div>
+</div>

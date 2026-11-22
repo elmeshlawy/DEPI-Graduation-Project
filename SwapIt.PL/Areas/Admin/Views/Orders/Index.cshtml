@@ -1,0 +1,178 @@
+@model SwapIt.PL.ViewModels.Admin.AdminOrdersIndexViewModel
+@{
+    ViewData["Title"] = "Manage Orders";
+    ViewData["BreadcrumbCurrent"] = "Orders Management";
+}
+
+<div class="container-fluid py-2">
+    <!-- Header -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1">Orders Management</h1>
+            <p class="text-muted small mb-0">Track, monitor, and fulfill all marketplace sale and swap orders.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <!-- Export CSV Button (Respects all current filters) -->
+            <a asp-area="Admin" 
+               asp-controller="Orders" 
+               asp-action="ExportCsv" 
+               asp-route-search="@Model.Filter.Search" 
+               asp-route-type="@((int?)Model.Filter.Type)" 
+               asp-route-status="@((int?)Model.Filter.Status)" 
+               asp-route-paymentStatus="@((int?)Model.Filter.PaymentStatus)" 
+               asp-route-fromDate="@Model.Filter.FromDate?.ToString("yyyy-MM-dd")" 
+               asp-route-toDate="@Model.Filter.ToDate?.ToString("yyyy-MM-dd")" 
+               class="btn btn-outline-teal btn-sm shadow-xs">
+                <i class="bi bi-file-earmark-arrow-down me-1"></i> Export CSV
+            </a>
+        </div>
+    </div>
+
+    <!-- Filter Card -->
+    <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+        <div class="card-body p-3 p-md-4">
+            <form method="get" asp-area="Admin" asp-controller="Orders" asp-action="Index">
+                <div class="row g-3 align-items-end">
+                    <!-- Search -->
+                    <div class="col-md-3">
+                        <label asp-for="Filter.Search" class="form-label small fw-semibold text-muted">Search</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                            <input asp-for="Filter.Search" class="form-control form-control-sm border-start-0" placeholder="Order #, user email..." />
+                        </div>
+                    </div>
+
+                    <!-- Type Filter -->
+                    <div class="col-sm-6 col-md-2">
+                        <label asp-for="Filter.Type" class="form-label small fw-semibold text-muted">Deal Type</label>
+                        <select asp-for="Filter.Type" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<OrderType>()">
+                            <option value="">All Types</option>
+                        </select>
+                    </div>
+
+                    <!-- Status Filter -->
+                    <div class="col-sm-6 col-md-2">
+                        <label asp-for="Filter.Status" class="form-label small fw-semibold text-muted">Status</label>
+                        <select asp-for="Filter.Status" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<OrderStatus>()">
+                            <option value="">All Statuses</option>
+                        </select>
+                    </div>
+
+                    <!-- Payment Status -->
+                    <div class="col-sm-6 col-md-2">
+                        <label asp-for="Filter.PaymentStatus" class="form-label small fw-semibold text-muted">Payment</label>
+                        <select asp-for="Filter.PaymentStatus" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<PaymentStatus>()">
+                            <option value="">All Payments</option>
+                        </select>
+                    </div>
+
+                    <!-- Date Range -->
+                    <div class="col-sm-6 col-md-3">
+                        <label class="form-label small fw-semibold text-muted">Date Range</label>
+                        <div class="input-group input-group-sm">
+                            <input asp-for="Filter.FromDate" class="form-control form-control-sm" placeholder="From" />
+                            <span class="input-group-text bg-light text-muted px-1">to</span>
+                            <input asp-for="Filter.ToDate" class="form-control form-control-sm" placeholder="To" />
+                        </div>
+                    </div>
+
+                    <!-- Submit / Reset -->
+                    <div class="col-12 d-flex justify-content-end gap-2 pt-2 border-top">
+                        <a asp-area="Admin" asp-controller="Orders" asp-action="Index" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-x-circle me-1"></i> Reset
+                        </a>
+                        <button type="submit" class="btn btn-teal btn-sm shadow-xs px-3">
+                            <i class="bi bi-funnel me-1"></i> Apply Filters
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Orders Table Card -->
+    <div class="card border-0 shadow-sm rounded-3 bg-white overflow-hidden mb-4">
+        <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
+            <span class="fw-semibold text-dark">
+                Showing <strong>@Model.Orders.Count()</strong> of <strong>@Model.TotalOrders</strong> Orders
+            </span>
+            <span class="badge bg-light text-muted border">Page @Model.Pagination.CurrentPage of @(Model.Pagination.TotalPages == 0 ? 1 : Model.Pagination.TotalPages)</span>
+        </div>
+        <div class="card-body p-0">
+            @if (!Model.Orders.Any())
+            {
+                <div class="p-4">
+                    <partial name="_EmptyState" model='new SwapIt.PL.ViewModels.EmptyStateViewModel {
+                        Icon = "bi-cart-x",
+                        Title = "No Orders Match Your Filters",
+                        Message = "Try adjusting your search criteria, date range, or status filters.",
+                        ActionText = "Clear Filters",
+                        ActionUrl = Url.Action("Index", "Orders", new { area = "Admin" })
+                    }' />
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light text-muted small text-uppercase">
+                            <tr>
+                                <th class="ps-3">Order #</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th>Payment</th>
+                                <th>Parties</th>
+                                <th>Platform Fee</th>
+                                <th>Order Total</th>
+                                <th>Created</th>
+                                <th class="text-end pe-3">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var order in Model.Orders)
+                            {
+                                <tr>
+                                    <td class="ps-3 fw-bold font-monospace">
+                                        <a asp-area="Admin" asp-controller="Orders" asp-action="Details" asp-route-id="@order.OrderId" class="text-teal text-decoration-none">
+                                            #@order.OrderNumber
+                                        </a>
+                                    </td>
+                                    <td><partial name="_TypeBadge" model="@order.Type" /></td>
+                                    <td><partial name="_StatusBadge" model="@order.Status" /></td>
+                                    <td>
+                                        <span class="badge @(order.PaymentStatus == PaymentStatus.Paid ? "bg-success-subtle text-success border border-success-subtle" : order.PaymentStatus == PaymentStatus.Refunded ? "bg-danger-subtle text-danger border" : "bg-warning-subtle text-warning-emphasis border")">
+                                            @order.PaymentStatus
+                                        </span>
+                                    </td>
+                                    <td class="small text-muted text-truncate" style="max-width: 200px;" title="@order.PartiesSummary">
+                                        @order.PartiesSummary
+                                    </td>
+                                    <td class="fw-semibold text-teal small">
+                                        @order.PlatformFees.ToString("N2") EGP
+                                    </td>
+                                    <td class="small text-dark fw-bold">
+                                        @order.TotalAmount.ToString("N2") EGP
+                                    </td>
+                                    <td class="small text-muted">
+                                        @order.CreatedAt.ToString("MMM dd, yyyy")
+                                    </td>
+                                    <td class="text-end pe-3">
+                                        <a asp-area="Admin" asp-controller="Orders" asp-action="Details" asp-route-id="@order.OrderId" class="btn btn-sm btn-outline-teal">
+                                            Details
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Pagination -->
+    @if (Model.Pagination != null && Model.Pagination.TotalPages > 1)
+    {
+        <partial name="_Pagination" model="@Model.Pagination" />
+    }
+</div>

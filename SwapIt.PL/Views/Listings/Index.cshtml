@@ -1,0 +1,429 @@
+@model SwapIt.PL.ViewModels.ListingsIndexViewModel
+@{
+    ViewData["Title"] = "Browse Listings";
+    var filter = Model.Filter;
+}
+
+<div class="container py-4">
+    <!-- Top Bar: Title, Count, Sort, Mobile Filter Trigger -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">
+                @if (!string.IsNullOrWhiteSpace(filter.Query))
+                {
+                    <span>Search results for "@filter.Query"</span>
+                }
+                else if (filter.CategoryId.HasValue)
+                {
+                    var catName = Model.Categories?.FirstOrDefault(c => c.Id == filter.CategoryId.Value)?.Name ?? "Category";
+                    <span>@catName Listings</span>
+                }
+                else
+                {
+                    <span>Marketplace Listings</span>
+                }
+            </h2>
+            <div class="text-muted small">
+                Showing <strong class="text-dark">@Model.TotalCount</strong> listings found in Egypt
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <!-- Mobile Offcanvas Filter Trigger Button -->
+            <button class="btn btn-outline-primary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#filtersOffcanvas" aria-controls="filtersOffcanvas">
+                <i class="bi bi-funnel me-1"></i> Filters
+                @if (filter.HasActiveFilters)
+                {
+                    <span class="badge bg-danger rounded-pill ms-1">•</span>
+                }
+            </button>
+
+            <!-- Sort Dropdown (Submits the search form with selected sort) -->
+            <div class="dropdown">
+                <button class="btn btn-light border dropdown-toggle d-flex align-items-center gap-2" type="button" id="sortDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-arrow-down-up text-muted"></i>
+                    <span class="small fw-semibold">
+                        @switch (filter.SortBy)
+                        {
+                            case "price_asc":
+                                <text>Price: Low to High</text>
+                                break;
+                            case "price_desc":
+                                <text>Price: High to Low</text>
+                                break;
+                            default:
+                                <text>Newest First</text>
+                                break;
+                        }
+                    </span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3" aria-labelledby="sortDropdown">
+                    @{
+                        var routeCopy = new Dictionary<string, string>(Model.Pagination.RouteValues);
+                    }
+                    <li>
+                        @{
+                            routeCopy["sortBy"] = "newest";
+                        }
+                        <a class="dropdown-item small py-2 @(filter.SortBy == "newest" || string.IsNullOrEmpty(filter.SortBy) ? "active bg-teal" : "")" asp-controller="Listings" asp-action="Index" asp-all-route-data="@routeCopy">
+                            Newest First
+                        </a>
+                    </li>
+                    <li>
+                        @{
+                            routeCopy["sortBy"] = "price_asc";
+                        }
+                        <a class="dropdown-item small py-2 @(filter.SortBy == "price_asc" ? "active bg-teal" : "")" asp-controller="Listings" asp-action="Index" asp-all-route-data="@routeCopy">
+                            Price: Low to High
+                        </a>
+                    </li>
+                    <li>
+                        @{
+                            routeCopy["sortBy"] = "price_desc";
+                        }
+                        <a class="dropdown-item small py-2 @(filter.SortBy == "price_desc" ? "active bg-teal" : "")" asp-controller="Listings" asp-action="Index" asp-all-route-data="@routeCopy">
+                            Price: High to Low
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Active Filter Chips -->
+    @if (filter.HasActiveFilters)
+    {
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-4 p-2 bg-white rounded-3 border">
+            <span class="small text-muted fw-bold me-1">Active Filters:</span>
+
+            @if (!string.IsNullOrWhiteSpace(filter.Query))
+            {
+                var queryRoute = new Dictionary<string, string>(Model.Pagination.RouteValues);
+                queryRoute.Remove("query");
+                <span class="filter-chip">
+                    Keyword: "@filter.Query"
+                    <a asp-controller="Listings" asp-action="Index" asp-all-route-data="@queryRoute" class="btn-close-chip"><i class="bi bi-x-circle-fill"></i></a>
+                </span>
+            }
+
+            @if (filter.ListingType.HasValue)
+            {
+                var typeRoute = new Dictionary<string, string>(Model.Pagination.RouteValues);
+                typeRoute.Remove("listingType");
+                <span class="filter-chip">
+                    Type: @filter.ListingType.Value.ToString()
+                    <a asp-controller="Listings" asp-action="Index" asp-all-route-data="@typeRoute" class="btn-close-chip"><i class="bi bi-x-circle-fill"></i></a>
+                </span>
+            }
+
+            @if (filter.CategoryId.HasValue)
+            {
+                var catName = Model.Categories?.FirstOrDefault(c => c.Id == filter.CategoryId.Value)?.Name ?? "Category";
+                var catRoute = new Dictionary<string, string>(Model.Pagination.RouteValues);
+                catRoute.Remove("categoryId");
+                <span class="filter-chip">
+                    Category: @catName
+                    <a asp-controller="Listings" asp-action="Index" asp-all-route-data="@catRoute" class="btn-close-chip"><i class="bi bi-x-circle-fill"></i></a>
+                </span>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(filter.Governorate))
+            {
+                var govRoute = new Dictionary<string, string>(Model.Pagination.RouteValues);
+                govRoute.Remove("governorate");
+                <span class="filter-chip">
+                    Location: @filter.Governorate
+                    <a asp-controller="Listings" asp-action="Index" asp-all-route-data="@govRoute" class="btn-close-chip"><i class="bi bi-x-circle-fill"></i></a>
+                </span>
+            }
+
+            @if (filter.Condition.HasValue)
+            {
+                var condRoute = new Dictionary<string, string>(Model.Pagination.RouteValues);
+                condRoute.Remove("condition");
+                <span class="filter-chip">
+                    Condition: @filter.Condition.Value.ToString()
+                    <a asp-controller="Listings" asp-action="Index" asp-all-route-data="@condRoute" class="btn-close-chip"><i class="bi bi-x-circle-fill"></i></a>
+                </span>
+            }
+
+            @if (filter.MinPrice.HasValue || filter.MaxPrice.HasValue)
+            {
+                var priceRoute = new Dictionary<string, string>(Model.Pagination.RouteValues);
+                priceRoute.Remove("minPrice");
+                priceRoute.Remove("maxPrice");
+                <span class="filter-chip">
+                    Price: @(filter.MinPrice?.ToString("N0") ?? "0") - @(filter.MaxPrice?.ToString("N0") ?? "Any") EGP
+                    <a asp-controller="Listings" asp-action="Index" asp-all-route-data="@priceRoute" class="btn-close-chip"><i class="bi bi-x-circle-fill"></i></a>
+                </span>
+            }
+
+            <a asp-controller="Listings" asp-action="Index" class="btn btn-sm btn-link text-danger text-decoration-none ms-auto small fw-semibold">
+                Reset All
+            </a>
+        </div>
+    }
+
+    <div class="row g-4">
+        <!-- Desktop Sticky Filter Sidebar (Hidden on mobile) -->
+        <aside class="col-lg-3 d-none d-lg-block">
+            <div class="card border-0 shadow-sm rounded-3 filter-sidebar p-4 bg-white">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0">Filters</h5>
+                    @if (filter.HasActiveFilters)
+                    {
+                        <a asp-controller="Listings" asp-action="Index" class="small text-danger text-decoration-none">Clear all</a>
+                    }
+                </div>
+
+                <form asp-controller="Listings" asp-action="Index" method="get">
+                    <!-- Keep Query & Sort in query string -->
+                    @if (!string.IsNullOrEmpty(filter.Query))
+                    {
+                        <input type="hidden" name="query" value="@filter.Query" />
+                    }
+                    <input type="hidden" name="sortBy" value="@filter.SortBy" />
+
+                    <!-- 1. Listing Type -->
+                    <div class="mb-4">
+                        <label class="filter-group-title d-block">Deal Type</label>
+                        <div class="d-flex flex-column gap-2 small">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="listingType" value="" id="typeAll" @(!filter.ListingType.HasValue ? "checked" : "") />
+                                <label class="form-check-label text-dark" for="typeAll">All Listings</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="listingType" value="Sale" id="typeSale" @(filter.ListingType == SwapIt.DAL.Models.Enums.ListingType.Sale ? "checked" : "") />
+                                <label class="form-check-label text-dark d-flex align-items-center gap-1" for="typeSale">
+                                    <i class="bi bi-tag-fill text-teal"></i> For Sale Only
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="listingType" value="Swap" id="typeSwap" @(filter.ListingType == SwapIt.DAL.Models.Enums.ListingType.Swap ? "checked" : "") />
+                                <label class="form-check-label text-dark d-flex align-items-center gap-1" for="typeSwap">
+                                    <i class="bi bi-arrow-left-right text-accent" style="color: var(--accent-orange);"></i> For Swap Only
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="listingType" value="Both" id="typeBoth" @(filter.ListingType == SwapIt.DAL.Models.Enums.ListingType.Both ? "checked" : "") />
+                                <label class="form-check-label text-dark d-flex align-items-center gap-1" for="typeBoth">
+                                    <i class="bi bi-shuffle text-primary"></i> Sale or Swap (Both)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Category -->
+                    <div class="mb-4">
+                        <label class="filter-group-title d-block">Category</label>
+                        <select name="categoryId" class="form-select small">
+                            <option value="">All Categories</option>
+                            @if (Model.Categories != null)
+                            {
+                                foreach (var cat in Model.Categories)
+                                {
+                                    <option value="@cat.Id" selected="@(filter.CategoryId == cat.Id ? "selected" : null)">@cat.Name</option>
+                                }
+                            }
+                        </select>
+                    </div>
+
+                    <!-- 3. Price Range (EGP) -->
+                    <div class="mb-4">
+                        <label class="filter-group-title d-block">Price Range (EGP)</label>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <input type="number" name="minPrice" class="form-control small" placeholder="Min" value="@filter.MinPrice" min="0" />
+                            </div>
+                            <div class="col-6">
+                                <input type="number" name="maxPrice" class="form-control small" placeholder="Max" value="@filter.MaxPrice" min="0" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. Condition -->
+                    <div class="mb-4">
+                        <label class="filter-group-title d-block">Item Condition</label>
+                        <select name="condition" class="form-select small">
+                            <option value="">Any Condition</option>
+                            <option value="New" selected="@(filter.Condition == SwapIt.DAL.Models.Enums.ItemCondition.New ? "selected" : null)">New</option>
+                            <option value="LikeNew" selected="@(filter.Condition == SwapIt.DAL.Models.Enums.ItemCondition.LikeNew ? "selected" : null)">Like New</option>
+                            <option value="Good" selected="@(filter.Condition == SwapIt.DAL.Models.Enums.ItemCondition.Good ? "selected" : null)">Good</option>
+                            <option value="Fair" selected="@(filter.Condition == SwapIt.DAL.Models.Enums.ItemCondition.Fair ? "selected" : null)">Fair</option>
+                            <option value="Poor" selected="@(filter.Condition == SwapIt.DAL.Models.Enums.ItemCondition.Poor ? "selected" : null)">Poor</option>
+                        </select>
+                    </div>
+
+                    <!-- 5. Governorate -->
+                    <div class="mb-4">
+                        <label class="filter-group-title d-block">Governorate</label>
+                        <select name="governorate" class="form-select small">
+                            <option value="">All Egypt</option>
+                            <option value="Cairo" selected="@(filter.Governorate == "Cairo" ? "selected" : null)">Cairo</option>
+                            <option value="Giza" selected="@(filter.Governorate == "Giza" ? "selected" : null)">Giza</option>
+                            <option value="Alexandria" selected="@(filter.Governorate == "Alexandria" ? "selected" : null)">Alexandria</option>
+                            <option value="Dakahlia" selected="@(filter.Governorate == "Dakahlia" ? "selected" : null)">Dakahlia</option>
+                            <option value="Red Sea" selected="@(filter.Governorate == "Red Sea" ? "selected" : null)">Red Sea</option>
+                            <option value="Sharkia" selected="@(filter.Governorate == "Sharkia" ? "selected" : null)">Sharkia</option>
+                            <option value="Gharbia" selected="@(filter.Governorate == "Gharbia" ? "selected" : null)">Gharbia</option>
+                            <option value="Qaliubiya" selected="@(filter.Governorate == "Qaliubiya" ? "selected" : null)">Qaliubiya</option>
+                            <option value="Suez" selected="@(filter.Governorate == "Suez" ? "selected" : null)">Suez</option>
+                            <option value="Port Said" selected="@(filter.Governorate == "Port Said" ? "selected" : null)">Port Said</option>
+                            <option value="Assiut" selected="@(filter.Governorate == "Assiut" ? "selected" : null)">Assiut</option>
+                            <option value="Aswan" selected="@(filter.Governorate == "Aswan" ? "selected" : null)">Aswan</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 py-2">
+                        Apply Filters
+                    </button>
+                </form>
+            </div>
+        </aside>
+
+        <!-- Listings Grid & Results -->
+        <main class="col-12 col-lg-9">
+            @if (Model.Listings != null && Model.Listings.Any())
+            {
+                <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 g-4">
+                    @foreach (var listing in Model.Listings)
+                    {
+                        <div class="col">
+                            @await Html.PartialAsync("_ListingCard", listing)
+                        </div>
+                    }
+                </div>
+
+                <!-- Pagination (Keeps current query string) -->
+                @await Html.PartialAsync("_Pagination", Model.Pagination)
+            }
+            else
+            {
+                <!-- Friendly Empty State with suggestions -->
+                <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white my-4">
+                    <div class="empty-state-icon mx-auto mb-3" style="width: 64px; height: 64px; font-size: 1.75rem;">
+                        <i class="bi bi-search"></i>
+                    </div>
+                    <h4 class="fw-bold mb-2">No matching listings found</h4>
+                    <p class="text-muted small mx-auto mb-4" style="max-width: 480px;">
+                        We couldn't find any items matching your active criteria. Try broadening your search or resetting applied filters.
+                    </p>
+
+                    <div class="p-3 bg-light rounded-3 d-inline-block mx-auto text-start mb-4" style="max-width: 440px;">
+                        <div class="small fw-bold text-dark mb-2">Helpful tips:</div>
+                        <ul class="text-muted small ps-3 mb-0">
+                            <li>Check for spelling errors or try more general keywords.</li>
+                            <li>Try expanding the price range or changing condition filter.</li>
+                            <li>Search across all governorates instead of a specific city.</li>
+                        </ul>
+                    </div>
+
+                    <div>
+                        <a asp-controller="Listings" asp-action="Index" class="btn btn-primary px-4 me-2">
+                            Clear All Filters
+                        </a>
+                        <a asp-controller="Listings" asp-action="Create" class="btn btn-accent px-4">
+                            List What You're Looking For
+                        </a>
+                    </div>
+                </div>
+            }
+        </main>
+    </div>
+</div>
+
+<!-- Mobile Offcanvas Filters Drawer -->
+<div class="offcanvas offcanvas-start rounded-end-3" tabindex="-1" id="filtersOffcanvas" aria-labelledby="filtersOffcanvasLabel">
+    <div class="offcanvas-header border-bottom">
+        <h5 class="offcanvas-title fw-bold" id="filtersOffcanvasLabel">Filter Listings</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body p-4">
+        <form asp-controller="Listings" asp-action="Index" method="get">
+            @if (!string.IsNullOrEmpty(filter.Query))
+            {
+                <input type="hidden" name="query" value="@filter.Query" />
+            }
+            <input type="hidden" name="sortBy" value="@filter.SortBy" />
+
+            <!-- Deal Type -->
+            <div class="mb-4">
+                <label class="filter-group-title d-block">Deal Type</label>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="listingType" value="" id="mTypeAll" @(!filter.ListingType.HasValue ? "checked" : "") />
+                        <label class="form-check-label" for="mTypeAll">All Listings</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="listingType" value="Sale" id="mTypeSale" @(filter.ListingType == SwapIt.DAL.Models.Enums.ListingType.Sale ? "checked" : "") />
+                        <label class="form-check-label" for="mTypeSale">For Sale</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="listingType" value="Swap" id="mTypeSwap" @(filter.ListingType == SwapIt.DAL.Models.Enums.ListingType.Swap ? "checked" : "") />
+                        <label class="form-check-label" for="mTypeSwap">For Swap</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="listingType" value="Both" id="mTypeBoth" @(filter.ListingType == SwapIt.DAL.Models.Enums.ListingType.Both ? "checked" : "") />
+                        <label class="form-check-label" for="mTypeBoth">Both</label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Category -->
+            <div class="mb-4">
+                <label class="filter-group-title d-block">Category</label>
+                <select name="categoryId" class="form-select small">
+                    <option value="">All Categories</option>
+                    @if (Model.Categories != null)
+                    {
+                        foreach (var cat in Model.Categories)
+                        {
+                            <option value="@cat.Id" selected="@(filter.CategoryId == cat.Id ? "selected" : null)">@cat.Name</option>
+                        }
+                    }
+                </select>
+            </div>
+
+            <!-- Price -->
+            <div class="mb-4">
+                <label class="filter-group-title d-block">Price Range (EGP)</label>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <input type="number" name="minPrice" class="form-control small" placeholder="Min" value="@filter.MinPrice" />
+                    </div>
+                    <div class="col-6">
+                        <input type="number" name="maxPrice" class="form-control small" placeholder="Max" value="@filter.MaxPrice" />
+                    </div>
+                </div>
+            </div>
+
+            <!-- Condition -->
+            <div class="mb-4">
+                <label class="filter-group-title d-block">Condition</label>
+                <select name="condition" class="form-select small">
+                    <option value="">Any Condition</option>
+                    <option value="New" selected="@(filter.Condition == SwapIt.DAL.Models.Enums.ItemCondition.New ? "selected" : null)">New</option>
+                    <option value="LikeNew" selected="@(filter.Condition == SwapIt.DAL.Models.Enums.ItemCondition.LikeNew ? "selected" : null)">Like New</option>
+                    <option value="Good" selected="@(filter.Condition == SwapIt.DAL.Models.Enums.ItemCondition.Good ? "selected" : null)">Good</option>
+                    <option value="Fair" selected="@(filter.Condition == SwapIt.DAL.Models.Enums.ItemCondition.Fair ? "selected" : null)">Fair</option>
+                    <option value="Poor" selected="@(filter.Condition == SwapIt.DAL.Models.Enums.ItemCondition.Poor ? "selected" : null)">Poor</option>
+                </select>
+            </div>
+
+            <!-- Governorate -->
+            <div class="mb-4">
+                <label class="filter-group-title d-block">Governorate</label>
+                <select name="governorate" class="form-select small">
+                    <option value="">All Egypt</option>
+                    <option value="Cairo" selected="@(filter.Governorate == "Cairo" ? "selected" : null)">Cairo</option>
+                    <option value="Giza" selected="@(filter.Governorate == "Giza" ? "selected" : null)">Giza</option>
+                    <option value="Alexandria" selected="@(filter.Governorate == "Alexandria" ? "selected" : null)">Alexandria</option>
+                </select>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100 py-2">
+                Apply Filters
+            </button>
+        </form>
+    </div>
+</div>

@@ -1,0 +1,32 @@
+@{
+    ViewData["Title"] = "Access Denied (403)";
+}
+
+<div class="container py-5 text-center">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-8 col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 p-5 bg-white">
+                <div class="rounded-circle d-inline-flex align-items-center justify-content-center bg-danger-subtle text-danger mx-auto mb-4" style="width: 88px; height: 88px;">
+                    <i class="bi bi-shield-x fs-1"></i>
+                </div>
+                <div class="display-3 fw-extrabold text-danger mb-2">403</div>
+                <h3 class="fw-bold mb-2 text-dark">Access Denied</h3>
+                <p class="text-muted mb-4 small mx-auto" style="max-width: 420px;">
+                    You do not have sufficient permissions to view or perform operations on this resource. If you believe this is an error, please contact support.
+                </p>
+
+                <div class="d-flex justify-content-center gap-3">
+                    <a asp-controller="Home" asp-action="Index" class="btn btn-primary px-4">
+                        <i class="bi bi-house-door me-1"></i> Return Home
+                    </a>
+                    @if (User.Identity == null || !User.Identity.IsAuthenticated)
+                    {
+                        <a asp-controller="Account" asp-action="Login" class="btn btn-accent px-4">
+                            <i class="bi bi-box-arrow-in-right me-1"></i> Sign In
+                        </a>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

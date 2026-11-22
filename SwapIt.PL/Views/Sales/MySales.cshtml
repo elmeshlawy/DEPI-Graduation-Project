@@ -1,0 +1,106 @@
+@model SwapIt.PL.ViewModels.MySalesViewModel
+@{
+    ViewData["Title"] = "My Sales";
+}
+
+<div class="container py-5">
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">My Sales</h2>
+            <p class="text-muted small mb-0">Track purchase orders for your items and oversee fulfillment and earnings.</p>
+        </div>
+        <div class="p-2 px-3 bg-white rounded-3 border shadow-xs d-flex align-items-center gap-2">
+            <span class="small text-muted">Total Net Earnings:</span>
+            <span class="fw-bold text-teal fs-5" style="color: var(--primary-teal);">EGP @Model.TotalNetEarnings.ToString("N0")</span>
+        </div>
+    </div>
+
+    <!-- Status Tabs -->
+    <ul class="nav nav-pills mb-4 gap-1 p-1 bg-white rounded-3 shadow-xs border d-inline-flex">
+        <li class="nav-item">
+            <a class="nav-link py-2 px-3 small fw-semibold @(Model.ActiveTab == "all" || string.IsNullOrEmpty(Model.ActiveTab) ? "active bg-teal" : "text-muted")" asp-controller="Sales" asp-action="MySales" asp-route-status="all">
+                All Sales
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link py-2 px-3 small fw-semibold @(Model.ActiveTab == "pending" ? "active bg-teal" : "text-muted")" asp-controller="Sales" asp-action="MySales" asp-route-status="pending">
+                Pending Action
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link py-2 px-3 small fw-semibold @(Model.ActiveTab == "confirmed" ? "active bg-teal" : "text-muted")" asp-controller="Sales" asp-action="MySales" asp-route-status="confirmed">
+                Processing / Shipped
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link py-2 px-3 small fw-semibold @(Model.ActiveTab == "completed" ? "active bg-teal" : "text-muted")" asp-controller="Sales" asp-action="MySales" asp-route-status="completed">
+                Completed
+            </a>
+        </li>
+    </ul>
+
+    @if (Model.Orders != null && Model.Orders.Any())
+    {
+        <div class="row g-3">
+            @foreach (var sale in Model.Orders)
+            {
+                var img = !string.IsNullOrEmpty(sale.CoverImagePath) ? sale.CoverImagePath : "/images/placeholder.svg";
+
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm rounded-3 p-3 bg-white">
+                        <div class="row align-items-center g-3">
+                            <!-- Image -->
+                            <div class="col-auto">
+                                <a asp-controller="Sales" asp-action="Details" asp-route-id="@sale.OrderId" class="d-block rounded-2 overflow-hidden" style="width: 90px; height: 80px;">
+                                    <img src="@img" alt="@sale.TitleSnapshot" class="w-100 h-100 object-fit-cover" />
+                                </a>
+                            </div>
+
+                            <!-- Details -->
+                            <div class="col">
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <span class="fw-bold text-dark font-monospace">#@sale.OrderNumber</span>
+                                    @await Html.PartialAsync("_StatusBadge", sale.Status)
+                                </div>
+
+                                <h5 class="fw-bold mb-1">
+                                    <a asp-controller="Sales" asp-action="Details" asp-route-id="@sale.OrderId" class="text-dark text-decoration-none">
+                                        @sale.TitleSnapshot
+                                    </a>
+                                </h5>
+
+                                <div class="d-flex flex-wrap align-items-center gap-3 text-muted small">
+                                    <span>Buyer: <strong class="text-dark">@sale.BuyerName</strong></span>
+                                    <span>Sale Price: EGP @sale.ItemPrice.ToString("N0")</span>
+                                    <span>Net Payout: <strong class="text-teal" style="color: var(--primary-teal);">EGP @sale.NetEarnings.ToString("N0")</strong></span>
+                                    <span><i class="bi bi-clock me-1"></i>@sale.CreatedAt.ToString("MMM dd, yyyy")</span>
+                                </div>
+                            </div>
+
+                            <!-- Actions -->
+                            <div class="col-12 col-md-auto text-md-end">
+                                <a asp-controller="Sales" asp-action="Details" asp-route-id="@sale.OrderId" class="btn btn-sm btn-primary px-3">
+                                    Manage Sale <i class="bi bi-chevron-right ms-1"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @await Html.PartialAsync("_Pagination", Model.Pagination)
+    }
+    else
+    {
+        @await Html.PartialAsync("_EmptyState", new SwapIt.PL.ViewModels.EmptyStateViewModel
+        {
+            Icon = "bi-receipt",
+            Title = "No sales orders yet",
+            Message = "When buyers purchase your listed items, orders will show up here for your confirmation and fulfillment.",
+            ActionText = "View My Active Listings",
+            ActionController = "Listings",
+            ActionAction = "MyListings"
+        })
+    }
+</div>

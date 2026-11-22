@@ -1,0 +1,87 @@
+@model object
+
+@{
+    if (Model == null)
+    {
+        <span class="badge bg-secondary">Unknown</span>
+        return;
+    }
+
+    var statusStr = Model.ToString() ?? "";
+    var statusLower = statusStr.ToLowerInvariant();
+    var badgeClass = "badge-status-" + statusLower;
+    var iconClass = "bi-circle-fill";
+    var displayText = statusStr;
+
+    switch (statusLower)
+    {
+        case "active":
+            iconClass = "bi-check-circle-fill";
+            break;
+        case "reserved":
+            iconClass = "bi-bookmark-fill";
+            break;
+        case "sold":
+            iconClass = "bi-bag-check-fill";
+            break;
+        case "swapped":
+            iconClass = "bi-arrow-left-right";
+            break;
+        case "inactive":
+            iconClass = "bi-pause-circle-fill";
+            break;
+        case "pending":
+            iconClass = "bi-hourglass-split";
+            break;
+        case "awaitingconfirmation":
+            displayText = "Awaiting Confirmation";
+            iconClass = "bi-clock-history";
+            break;
+        case "confirmed":
+            iconClass = "bi-shield-check";
+            break;
+        case "shipped":
+            displayText = "Shipped";
+            iconClass = "bi-truck";
+            break;
+        case "delivered":
+            iconClass = "bi-box2-check-fill";
+            break;
+        case "completed":
+            iconClass = "bi-check2-all";
+            break;
+        case "cancelled":
+            iconClass = "bi-x-circle-fill";
+            break;
+        case "accepted":
+            iconClass = "bi-check-lg";
+            break;
+        case "rejected":
+            iconClass = "bi-x-lg";
+            break;
+        case "closed":
+            displayText = "Closed";
+            iconClass = "bi-lock-fill";
+            break;
+        case "expired":
+            iconClass = "bi-alarm";
+            break;
+        case "paid":
+            displayText = "Paid";
+            iconClass = "bi-credit-card-2-front-fill";
+            break;
+        case "unpaid":
+            displayText = "Unpaid";
+            iconClass = "bi-exclamation-circle";
+            break;
+        case "refunded":
+            displayText = "Refunded";
+            iconClass = "bi-arrow-counterclockwise";
+            break;
+    }
+}
+
+<span class="badge @badgeClass d-inline-flex align-items-center gap-1">
+    <i class="bi @iconClass" style="font-size: 0.7em;"></i>
+    <span>@displayText</span>
+</span>

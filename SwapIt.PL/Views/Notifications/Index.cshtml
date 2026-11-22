@@ -1,0 +1,148 @@
+@model SwapIt.PL.ViewModels.NotificationsIndexViewModel
+@{
+    ViewData["Title"] = "Notifications";
+}
+
+<div class="container py-4">
+    <!-- Breadcrumbs -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-teal text-decoration-none">Home</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Notifications</li>
+        </ol>
+    </nav>
+
+    <!-- Header Section -->
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
+        <div>
+            <div class="d-flex align-items-center gap-2">
+                <h1 class="h3 fw-bold text-dark mb-0">Notifications</h1>
+                @if (Model.UnreadCount > 0)
+                {
+                    <span class="badge bg-danger rounded-pill">@Model.UnreadCount unread</span>
+                }
+            </div>
+            <p class="text-muted small mb-0">Stay updated on your listings, proposals, orders, and messages.</p>
+        </div>
+
+        @if (Model.UnreadCount > 0)
+        {
+            <form asp-controller="Notifications" asp-action="MarkAllAsRead" method="post">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-outline-teal btn-sm shadow-xs">
+                    <i class="bi bi-check2-all me-1"></i> Mark All as Read
+                </button>
+            </form>
+        }
+    </div>
+
+    <!-- Notifications List -->
+    @if (Model.Notifications == null || !Model.Notifications.Any())
+    {
+        <partial name="_EmptyState" model='new SwapIt.PL.ViewModels.EmptyStateViewModel {
+            Icon = "bi-bell-slash",
+            Title = "No Notifications",
+            Message = "You are all caught up! When you receive proposals, order updates, or community messages, they will appear here.",
+            ActionText = "Explore Marketplace",
+            ActionUrl = Url.Action("Index", "Listings")
+        }' />
+    }
+    else
+    {
+        <div class="card border-0 shadow-sm rounded-3 overflow-hidden bg-white mb-4">
+            <div class="list-group list-group-flush">
+                @foreach (var notif in Model.Notifications)
+                {
+                    var isUnread = !notif.IsRead;
+                    var itemBg = isUnread ? "bg-teal-subtle border-start border-4 border-teal" : "";
+                    
+                    // Determine link and icon based on entity type or notification type
+                    string targetUrl = "#";
+                    string iconClass = "bi-bell text-teal";
+                    
+                    switch (notif.Type)
+                    {
+                        case SwapIt.DAL.Models.Enums.NotificationType.ProposalReceived:
+                        case SwapIt.DAL.Models.Enums.NotificationType.ProposalAccepted:
+                        case SwapIt.DAL.Models.Enums.NotificationType.ProposalRejected:
+                        case SwapIt.DAL.Models.Enums.NotificationType.ProposalCancelled:
+                        case SwapIt.DAL.Models.Enums.NotificationType.ProposalClosed:
+                            iconClass = "bi-arrow-left-right text-orange";
+                            targetUrl = (notif.RelatedEntityId.HasValue 
+                                ? Url.Action("Details", "SwapOrders", new { id = notif.RelatedEntityId.Value }) 
+                                : Url.Action("Index", "Swaps")) ?? "#";
+                            break;
+                        case SwapIt.DAL.Models.Enums.NotificationType.OrderPlaced:
+                        case SwapIt.DAL.Models.Enums.NotificationType.OrderConfirmed:
+                        case SwapIt.DAL.Models.Enums.NotificationType.OrderShipped:
+                        case SwapIt.DAL.Models.Enums.NotificationType.OrderDelivered:
+                        case SwapIt.DAL.Models.Enums.NotificationType.OrderCompleted:
+                        case SwapIt.DAL.Models.Enums.NotificationType.OrderCancelled:
+                        case SwapIt.DAL.Models.Enums.NotificationType.OrderStatusChanged:
+                            iconClass = "bi-box-seam text-teal";
+                            targetUrl = (notif.RelatedEntityId.HasValue 
+                                ? Url.Action("Details", "Orders", new { id = notif.RelatedEntityId.Value }) 
+                                : Url.Action("MyPurchases", "Orders")) ?? "#";
+                            break;
+                        case SwapIt.DAL.Models.Enums.NotificationType.ReviewReceived:
+                            iconClass = "bi-star-fill text-warning";
+                            targetUrl = Url.Action("Index", "Home") ?? "#";
+                            break;
+                        case SwapIt.DAL.Models.Enums.NotificationType.ListingDeactivated:
+                            iconClass = "bi-exclamation-triangle text-danger";
+                            targetUrl = (notif.RelatedEntityId.HasValue 
+                                ? Url.Action("Details", "Listings", new { id = notif.RelatedEntityId.Value }) 
+                                : Url.Action("MyListings", "Listings")) ?? "#";
+                            break;
+                    }
+
+                    <div class="list-group-item p-3 p-md-4 @itemBg transition-all">
+                        <div class="d-flex align-items-start gap-3">
+                            <div class="rounded-circle bg-light p-2 fs-5 flex-shrink-0 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                                <i class="bi @iconClass"></i>
+                            </div>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                                    <h2 class="h6 fw-bold text-dark mb-0 @(isUnread ? "text-teal" : "")">
+                                        @notif.Title
+                                    </h2>
+                                    <span class="small text-muted" style="font-size: 0.8rem;">
+                                        <i class="bi bi-clock me-1"></i>@notif.CreatedAt.ToString("MMM dd, yyyy - hh:mm tt")
+                                    </span>
+                                </div>
+                                <p class="text-secondary small mb-2">@notif.Message</p>
+                                <div class="d-flex align-items-center gap-3">
+                                    @if (!string.IsNullOrEmpty(targetUrl) && targetUrl != "#")
+                                    {
+                                        <a href="@targetUrl" class="btn btn-sm btn-link p-0 text-teal text-decoration-none fw-semibold small">
+                                            View Details <i class="bi bi-chevron-right ms-1"></i>
+                                        </a>
+                                    }
+
+                                    @if (isUnread)
+                                    {
+                                        <form asp-controller="Notifications" asp-action="MarkAsRead" asp-route-id="@notif.Id" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-link p-0 text-muted text-decoration-none small">
+                                                <i class="bi bi-check me-1"></i>Mark as read
+                                            </button>
+                                        </form>
+                                    }
+                                </div>
+                            </div>
+                            @if (isUnread)
+                            {
+                                <span class="badge bg-teal rounded-circle p-1" title="Unread" style="width: 8px; height: 8px;"></span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (Model.Pagination != null && Model.Pagination.TotalPages > 1)
+        {
+            <partial name="_Pagination" model="@Model.Pagination" />
+        }
+    }
+</div>

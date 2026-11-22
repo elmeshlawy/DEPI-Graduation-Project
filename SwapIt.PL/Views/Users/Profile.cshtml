@@ -1,0 +1,112 @@
+@model SwapIt.PL.ViewModels.PublicUserProfileViewModel
+@{
+    ViewData["Title"] = $"{Model.User.FullName}'s Profile";
+    var avatar = !string.IsNullOrEmpty(Model.User.AvatarPath) ? Model.User.AvatarPath : "/images/placeholder.svg";
+}
+
+<div class="container py-5">
+    <!-- User Public Header Card -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5 mb-5 bg-white">
+        <div class="row align-items-center g-4">
+            <div class="col-12 col-md-auto text-center">
+                <img src="@avatar" alt="@Model.User.FullName" class="rounded-circle border shadow-sm object-fit-cover" style="width: 110px; height: 110px;" />
+            </div>
+
+            <div class="col-12 col-md text-center text-md-start">
+                <div class="d-flex flex-wrap align-items-center justify-content-center justify-content-md-start gap-2 mb-2">
+                    <h2 class="fw-bold mb-0 text-dark">@Model.User.FullName</h2>
+                    <span class="badge bg-teal-tint text-teal px-2 py-1" style="background-color: var(--primary-teal-tint); color: var(--primary-teal);">
+                        <i class="bi bi-patch-check-fill me-1"></i>Verified Member
+                    </span>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center justify-content-center justify-content-md-start gap-3 text-muted small mb-3">
+                    @if (!string.IsNullOrEmpty(Model.Governorate))
+                    {
+                        <span><i class="bi bi-geo-alt-fill text-teal me-1" style="color: var(--primary-teal);"></i>@Model.Governorate, Egypt</span>
+                    }
+                    <span><i class="bi bi-calendar3 me-1"></i>Member since @Model.User.CreatedAt.ToString("MMMM yyyy")</span>
+                    <span><i class="bi bi-box-seam me-1"></i>@Model.ActiveListings.Count() Active Listings</span>
+                </div>
+
+                <!-- Star Rating & Review Count -->
+                <div class="d-flex align-items-center justify-content-center justify-content-md-start gap-2">
+                    @await Html.PartialAsync("_Stars", Model.Rating, new ViewDataDictionary(ViewData) { { "ReviewCount", Model.ReviewCount } })
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabs: Active Listings & Reviews -->
+    <ul class="nav nav-pills mb-4 gap-2 border-bottom pb-3" id="profileTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active px-4 py-2 rounded-3 fw-semibold" id="listings-tab" data-bs-toggle="pill" data-bs-target="#listings-pane" type="button" role="tab" aria-controls="listings-pane" aria-selected="true">
+                <i class="bi bi-grid me-2"></i>Active Listings (@Model.ActiveListings.Count())
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link px-4 py-2 rounded-3 fw-semibold" id="reviews-tab" data-bs-toggle="pill" data-bs-target="#reviews-pane" type="button" role="tab" aria-controls="reviews-pane" aria-selected="false">
+                <i class="bi bi-chat-quote me-2"></i>Reviews (@Model.ReviewCount)
+            </button>
+        </li>
+    </ul>
+
+    <!-- Tab Panes Content -->
+    <div class="tab-content" id="profileTabsContent">
+        <!-- 1. Active Listings Pane -->
+        <div class="tab-pane fade show active" id="listings-pane" role="tabpanel" aria-labelledby="listings-tab" tabindex="0">
+            @if (Model.ActiveListings != null && Model.ActiveListings.Any())
+            {
+                <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-4">
+                    @foreach (var item in Model.ActiveListings)
+                    {
+                        <div class="col">
+                            @await Html.PartialAsync("_ListingCard", item)
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                @await Html.PartialAsync("_EmptyState", new SwapIt.PL.ViewModels.EmptyStateViewModel
+                {
+                    Icon = "bi-inbox",
+                    Title = "No active listings",
+                    Message = $"{Model.User.FullName} does not currently have any active items published for sale or swap."
+                })
+            }
+        </div>
+
+        <!-- 2. Reviews Pane -->
+        <div class="tab-pane fade" id="reviews-pane" role="tabpanel" aria-labelledby="reviews-tab" tabindex="0">
+            @if (Model.Reviews != null && Model.Reviews.Any())
+            {
+                <div class="row g-3">
+                    @foreach (var review in Model.Reviews)
+                    {
+                        <div class="col-12 col-md-6">
+                            <div class="card border-0 shadow-sm rounded-3 p-4 h-100 bg-white">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    @await Html.PartialAsync("_Stars", (decimal)review.Rating, new ViewDataDictionary(ViewData) { { "ShowNumeric", false } })
+                                    <span class="text-muted small">@review.CreatedAt.ToString("MMM dd, yyyy")</span>
+                                </div>
+                                <p class="text-dark mb-0 small lh-base">
+                                    @(string.IsNullOrWhiteSpace(review.Comment) ? "Rated this transaction positively." : review.Comment)
+                                </p>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                @await Html.PartialAsync("_EmptyState", new SwapIt.PL.ViewModels.EmptyStateViewModel
+                {
+                    Icon = "bi-chat-left-dots",
+                    Title = "No reviews yet",
+                    Message = $"No customer or barter feedback has been submitted for {Model.User.FullName} yet."
+                })
+            }
+        </div>
+    </div>
+</div>
