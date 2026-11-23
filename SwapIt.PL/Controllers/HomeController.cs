@@ -1,6 +1,9 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using SwapIt.BLL.DTOs.Listing;
 using SwapIt.BLL.Services.Interfaces;
+using SwapIt.DAL.Models;
 using SwapIt.DAL.Models.Enums;
 using SwapIt.PL.Extensions;
 using SwapIt.PL.Models;
@@ -16,11 +19,16 @@ namespace SwapIt.PL.Controllers
     {
         private readonly ICategoryService _categoryService;
         private readonly IListingService _listingService;
+        private readonly UserManager<ApplicationUser> _userManager;
 
-        public HomeController(ICategoryService categoryService, IListingService listingService)
+        public HomeController(
+            ICategoryService categoryService,
+            IListingService listingService,
+            UserManager<ApplicationUser> userManager)
         {
             _categoryService = categoryService;
             _listingService = listingService;
+            _userManager = userManager;
         }
 
         public async Task<IActionResult> Index(CancellationToken ct)
@@ -47,14 +55,24 @@ namespace SwapIt.PL.Controllers
                 .Select(l => l.ToEntity())
                 .ToList();
 
+            var allActiveFilter = new ListingFilterDto
+            {
+                Page = 1,
+                PageSize = 1
+            };
+            var allActiveResult = await _listingService.BrowseAsync(allActiveFilter, 1, ct);
+            var totalActiveListings = allActiveResult.Data?.TotalItems ?? latestListings.Count;
+            var totalActiveSwaps = swapsResult.Data?.TotalItems ?? featuredSwaps.Count;
+            var totalUsers = await _userManager.Users.CountAsync(ct);
+
             var model = new HomeIndexViewModel
             {
                 Categories = categories,
                 LatestListings = latestListings,
                 FeaturedSwaps = featuredSwaps,
-                TotalListingsCount = latestResult.Data?.Count ?? latestListings.Count,
-                TotalSwapsCount = swapsResult.Data?.TotalItems ?? featuredSwaps.Count,
-                TotalUsersCount = 1500
+                TotalListingsCount = totalActiveListings,
+                TotalSwapsCount = totalActiveSwaps,
+                TotalUsersCount = totalUsers
             };
 
             return View(model);

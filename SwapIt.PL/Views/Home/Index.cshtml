@@ -67,32 +67,50 @@
                     <div class="card border-0 shadow-lg rounded-4 p-4 text-center bg-gradient" style="background: linear-gradient(135deg, #0F766E 0%, #0B5F58 100%); color: #FFFFFF;">
                         <div class="d-flex justify-content-around mb-4">
                             <div>
-                                <div class="fs-2 fw-extrabold">@(Model?.TotalListingsCount > 0 ? Model.TotalListingsCount.ToString("N0") : "1,200+")</div>
+                                <div class="fs-2 fw-extrabold">@(Model?.TotalListingsCount.ToString("N0") ?? "0")</div>
                                 <div class="small opacity-75">Active Items</div>
                             </div>
                             <div class="border-end border-white border-opacity-25"></div>
                             <div>
-                                <div class="fs-2 fw-extrabold">@(Model?.TotalSwapsCount > 0 ? Model.TotalSwapsCount.ToString("N0") : "850+")</div>
+                                <div class="fs-2 fw-extrabold">@(Model?.TotalSwapsCount.ToString("N0") ?? "0")</div>
                                 <div class="small opacity-75">Successful Swaps</div>
                             </div>
                             <div class="border-end border-white border-opacity-25"></div>
                             <div>
-                                <div class="fs-2 fw-extrabold">100%</div>
-                                <div class="small opacity-75">Verified Trust</div>
+                                <div class="fs-2 fw-extrabold">@(Model?.TotalUsersCount.ToString("N0") ?? "0")</div>
+                                <div class="small opacity-75">Community Members</div>
                             </div>
                         </div>
 
-                        <div class="bg-white text-dark rounded-3 p-3 text-start shadow-sm mb-3">
-                            <div class="d-flex align-items-center gap-3 mb-2">
-                                <span class="badge badge-both">Sale / Swap</span>
-                                <span class="small text-muted"><i class="bi bi-clock me-1"></i>Just listed in Maadi, Cairo</span>
+                        @if (Model?.LatestListings != null && Model.LatestListings.Any())
+                        {
+                            var featuredHero = Model.LatestListings.First();
+                            <div class="bg-white text-dark rounded-3 p-3 text-start shadow-sm mb-3">
+                                <div class="d-flex align-items-center gap-3 mb-2">
+                                    <span class="badge @(featuredHero.ListingType == SwapIt.DAL.Models.Enums.ListingType.Sale ? "badge-sale" : featuredHero.ListingType == SwapIt.DAL.Models.Enums.ListingType.Swap ? "badge-swap" : "badge-both")">@featuredHero.ListingType</span>
+                                    <span class="small text-muted"><i class="bi bi-clock me-1"></i>Listed in @featuredHero.Governorate</span>
+                                </div>
+                                <h6 class="fw-bold mb-1 text-truncate">@featuredHero.Title</h6>
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="fw-bold text-teal fs-5" style="color: var(--primary-teal);">@(featuredHero.Price.HasValue && featuredHero.Price > 0 ? $"EGP {featuredHero.Price:N0}" : "Swap Only")</span>
+                                    @if (!string.IsNullOrWhiteSpace(featuredHero.WantedDescription))
+                                    {
+                                        <span class="small text-accent fw-semibold text-truncate" style="color: var(--accent-orange); max-width: 55%;"><i class="bi bi-arrow-left-right me-1"></i>@featuredHero.WantedDescription</span>
+                                    }
+                                </div>
                             </div>
-                            <h6 class="fw-bold mb-1">PlayStation 5 (Disc Edition)</h6>
-                            <div class="d-flex justify-content-between align-items-center">
-                                <span class="fw-bold text-teal fs-5" style="color: var(--primary-teal);">EGP 22,000</span>
-                                <span class="small text-accent fw-semibold" style="color: var(--accent-orange);"><i class="bi bi-arrow-left-right me-1"></i>Open to trade for gaming laptop</span>
+                        }
+                        else
+                        {
+                            <div class="bg-white text-dark rounded-3 p-3 text-start shadow-sm mb-3">
+                                <div class="d-flex align-items-center gap-3 mb-2">
+                                    <span class="badge badge-both">Live Marketplace</span>
+                                    <span class="small text-muted"><i class="bi bi-check-circle-fill text-success me-1"></i>Database Connected</span>
+                                </div>
+                                <h6 class="fw-bold mb-1">Welcome to SwapIt</h6>
+                                <p class="small text-muted mb-0">Start by listing your first item or exploring categories.</p>
                             </div>
-                        </div>
+                        }
 
                         <div class="small text-white-50">
                             <i class="bi bi-shield-check text-warning me-1"></i>Simulated payment & escrow protection on all transactions

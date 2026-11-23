@@ -15,7 +15,7 @@ namespace SwapIt.DAL
         public static IServiceCollection AddDataAccess(this IServiceCollection services, IConfiguration configuration)
         {
             var connectionString = configuration.GetConnectionString("DefaultConnection")
-                ?? "Server=(localdb)\\mssqllocaldb;Database=SwapItDb;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
+                ?? "Server=.\\SQLEXPRESS;Database=SwapItDb;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
 
             return services.AddDataAccess(connectionString);
         }

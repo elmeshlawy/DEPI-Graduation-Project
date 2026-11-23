@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -161,21 +162,27 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
-// 12. Database Seeding
-// EnsureRolesAsync and SeedAdminUserAsync run in EVERY environment, idempotently,
-// with credentials from configuration/user-secrets. Demo data runs only when Seed:DemoData is true.
+// 12. Database Migration & Seeding
+// Applies pending migrations on startup so the database and tables are created automatically on SQL Server.
+// Essential system seed (Roles, Admin, Categories, FeeSettings) runs in EVERY environment, idempotently.
+// Demo data runs only when Seed:DemoData is true.
 using (var scope = app.Services.CreateScope())
 {
-    var seeder = scope.ServiceProvider.GetRequiredService<DbSeeder>();
-    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    var services = scope.ServiceProvider;
+    var logger = services.GetRequiredService<ILogger<Program>>();
     try
     {
+        var dbContext = services.GetRequiredService<AppDbContext>();
+        await dbContext.Database.MigrateAsync();
+        logger.LogInformation("Database migration applied successfully.");
+
+        var seeder = services.GetRequiredService<DbSeeder>();
         await seeder.EnsureEssentialSeedAsync();
         await seeder.SeedDemoDataIfRequestedAsync();
     }
     catch (Exception ex)
     {
-        logger.LogError(ex, "An error occurred during database seeding: {Message}", ex.Message);
+        logger.LogError(ex, "An error occurred during database migration or seeding: {Message}", ex.Message);
     }
 }
 

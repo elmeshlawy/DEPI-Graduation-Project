@@ -22,7 +22,7 @@ namespace SwapIt.Tests.Rules
 
             var result = await AdminGuard.EnsureAdminAsync(bridge, normalUserId);
             Assert.False(result.IsSuccess);
-            Assert.Equal(ErrorCode.Unauthorized, result.ErrorCode);
+            Assert.Equal(ErrorCode.Forbidden, result.ErrorCode);
         }
 
         [Fact]
