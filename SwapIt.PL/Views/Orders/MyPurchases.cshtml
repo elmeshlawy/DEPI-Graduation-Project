@@ -24,14 +24,12 @@
                 <div class="col-12">
                     <div class="card border-0 shadow-sm rounded-3 p-3 bg-white">
                         <div class="row align-items-center g-3">
-                            <!-- Image -->
                             <div class="col-auto">
                                 <a asp-controller="Orders" asp-action="Details" asp-route-id="@order.OrderId" class="d-block rounded-2 overflow-hidden" style="width: 90px; height: 80px;">
                                     <img src="@img" alt="@order.TitleSnapshot" class="w-100 h-100 object-fit-cover" />
                                 </a>
                             </div>
 
-                            <!-- Details -->
                             <div class="col">
                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                                     <span class="fw-bold text-dark font-monospace">#@order.OrderNumber</span>
@@ -57,7 +55,6 @@
                                 </div>
                             </div>
 
-                            <!-- Action -->
                             <div class="col-12 col-md-auto text-md-end">
                                 <a asp-controller="Orders" asp-action="Details" asp-route-id="@order.OrderId" class="btn btn-sm btn-primary px-3">
                                     View Details <i class="bi bi-chevron-right ms-1"></i>

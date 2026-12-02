@@ -5,7 +5,6 @@
 }
 
 <div class="container py-4">
-    <!-- Top Bar: Title, Count, Sort, Mobile Filter Trigger -->
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1">
@@ -29,7 +28,6 @@
         </div>
 
         <div class="d-flex align-items-center gap-2">
-            <!-- Mobile Offcanvas Filter Trigger Button -->
             <button class="btn btn-outline-primary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#filtersOffcanvas" aria-controls="filtersOffcanvas">
                 <i class="bi bi-funnel me-1"></i> Filters
                 @if (filter.HasActiveFilters)
@@ -38,7 +36,6 @@
                 }
             </button>
 
-            <!-- Sort Dropdown (Submits the search form with selected sort) -->
             <div class="dropdown">
                 <button class="btn btn-light border dropdown-toggle d-flex align-items-center gap-2" type="button" id="sortDropdown" data-bs-toggle="dropdown" aria-expanded="false">
                     <i class="bi bi-arrow-down-up text-muted"></i>
@@ -90,7 +87,6 @@
         </div>
     </div>
 
-    <!-- Active Filter Chips -->
     @if (filter.HasActiveFilters)
     {
         <div class="d-flex flex-wrap align-items-center gap-2 mb-4 p-2 bg-white rounded-3 border">
@@ -165,7 +161,6 @@
     }
 
     <div class="row g-4">
-        <!-- Desktop Sticky Filter Sidebar (Hidden on mobile) -->
         <aside class="col-lg-3 d-none d-lg-block">
             <div class="card border-0 shadow-sm rounded-3 filter-sidebar p-4 bg-white">
                 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -177,14 +172,12 @@
                 </div>
 
                 <form asp-controller="Listings" asp-action="Index" method="get">
-                    <!-- Keep Query & Sort in query string -->
                     @if (!string.IsNullOrEmpty(filter.Query))
                     {
                         <input type="hidden" name="query" value="@filter.Query" />
                     }
                     <input type="hidden" name="sortBy" value="@filter.SortBy" />
 
-                    <!-- 1. Listing Type -->
                     <div class="mb-4">
                         <label class="filter-group-title d-block">Deal Type</label>
                         <div class="d-flex flex-column gap-2 small">
@@ -213,7 +206,6 @@
                         </div>
                     </div>
 
-                    <!-- 2. Category -->
                     <div class="mb-4">
                         <label class="filter-group-title d-block">Category</label>
                         <select name="categoryId" class="form-select small">
@@ -228,7 +220,6 @@
                         </select>
                     </div>
 
-                    <!-- 3. Price Range (EGP) -->
                     <div class="mb-4">
                         <label class="filter-group-title d-block">Price Range (EGP)</label>
                         <div class="row g-2">
@@ -241,7 +232,6 @@
                         </div>
                     </div>
 
-                    <!-- 4. Condition -->
                     <div class="mb-4">
                         <label class="filter-group-title d-block">Item Condition</label>
                         <select name="condition" class="form-select small">
@@ -254,23 +244,14 @@
                         </select>
                     </div>
 
-                    <!-- 5. Governorate -->
                     <div class="mb-4">
                         <label class="filter-group-title d-block">Governorate</label>
                         <select name="governorate" class="form-select small">
                             <option value="">All Egypt</option>
-                            <option value="Cairo" selected="@(filter.Governorate == "Cairo" ? "selected" : null)">Cairo</option>
-                            <option value="Giza" selected="@(filter.Governorate == "Giza" ? "selected" : null)">Giza</option>
-                            <option value="Alexandria" selected="@(filter.Governorate == "Alexandria" ? "selected" : null)">Alexandria</option>
-                            <option value="Dakahlia" selected="@(filter.Governorate == "Dakahlia" ? "selected" : null)">Dakahlia</option>
-                            <option value="Red Sea" selected="@(filter.Governorate == "Red Sea" ? "selected" : null)">Red Sea</option>
-                            <option value="Sharkia" selected="@(filter.Governorate == "Sharkia" ? "selected" : null)">Sharkia</option>
-                            <option value="Gharbia" selected="@(filter.Governorate == "Gharbia" ? "selected" : null)">Gharbia</option>
-                            <option value="Qaliubiya" selected="@(filter.Governorate == "Qaliubiya" ? "selected" : null)">Qaliubiya</option>
-                            <option value="Suez" selected="@(filter.Governorate == "Suez" ? "selected" : null)">Suez</option>
-                            <option value="Port Said" selected="@(filter.Governorate == "Port Said" ? "selected" : null)">Port Said</option>
-                            <option value="Assiut" selected="@(filter.Governorate == "Assiut" ? "selected" : null)">Assiut</option>
-                            <option value="Aswan" selected="@(filter.Governorate == "Aswan" ? "selected" : null)">Aswan</option>
+                            @foreach (var gov in EgyptGovernorates.All)
+                            {
+                                <option value="@gov" selected="@(string.Equals(filter.Governorate, gov, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@gov</option>
+                            }
                         </select>
                     </div>
 
@@ -281,7 +262,6 @@
             </div>
         </aside>
 
-        <!-- Listings Grid & Results -->
         <main class="col-12 col-lg-9">
             @if (Model.Listings != null && Model.Listings.Any())
             {
@@ -294,12 +274,10 @@
                     }
                 </div>
 
-                <!-- Pagination (Keeps current query string) -->
                 @await Html.PartialAsync("_Pagination", Model.Pagination)
             }
             else
             {
-                <!-- Friendly Empty State with suggestions -->
                 <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white my-4">
                     <div class="empty-state-icon mx-auto mb-3" style="width: 64px; height: 64px; font-size: 1.75rem;">
                         <i class="bi bi-search"></i>
@@ -332,7 +310,6 @@
     </div>
 </div>
 
-<!-- Mobile Offcanvas Filters Drawer -->
 <div class="offcanvas offcanvas-start rounded-end-3" tabindex="-1" id="filtersOffcanvas" aria-labelledby="filtersOffcanvasLabel">
     <div class="offcanvas-header border-bottom">
         <h5 class="offcanvas-title fw-bold" id="filtersOffcanvasLabel">Filter Listings</h5>
@@ -346,7 +323,6 @@
             }
             <input type="hidden" name="sortBy" value="@filter.SortBy" />
 
-            <!-- Deal Type -->
             <div class="mb-4">
                 <label class="filter-group-title d-block">Deal Type</label>
                 <div class="d-flex flex-column gap-2 small">
@@ -369,7 +345,6 @@
                 </div>
             </div>
 
-            <!-- Category -->
             <div class="mb-4">
                 <label class="filter-group-title d-block">Category</label>
                 <select name="categoryId" class="form-select small">
@@ -384,7 +359,6 @@
                 </select>
             </div>
 
-            <!-- Price -->
             <div class="mb-4">
                 <label class="filter-group-title d-block">Price Range (EGP)</label>
                 <div class="row g-2">
@@ -397,7 +371,6 @@
                 </div>
             </div>
 
-            <!-- Condition -->
             <div class="mb-4">
                 <label class="filter-group-title d-block">Condition</label>
                 <select name="condition" class="form-select small">
@@ -410,14 +383,14 @@
                 </select>
             </div>
 
-            <!-- Governorate -->
             <div class="mb-4">
                 <label class="filter-group-title d-block">Governorate</label>
                 <select name="governorate" class="form-select small">
                     <option value="">All Egypt</option>
-                    <option value="Cairo" selected="@(filter.Governorate == "Cairo" ? "selected" : null)">Cairo</option>
-                    <option value="Giza" selected="@(filter.Governorate == "Giza" ? "selected" : null)">Giza</option>
-                    <option value="Alexandria" selected="@(filter.Governorate == "Alexandria" ? "selected" : null)">Alexandria</option>
+                    @foreach (var gov in EgyptGovernorates.All)
+                    {
+                        <option value="@gov" selected="@(string.Equals(filter.Governorate, gov, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@gov</option>
+                    }
                 </select>
             </div>
 

@@ -47,7 +47,7 @@
                 };
 
                 <li>
-                    <a class="dropdown-item py-2 small text-wrap rounded-2 mt-1 @(!item.IsRead ? "bg-light fw-medium" : "")" asp-controller="Notifications" asp-action="Index">
+                    <a class="dropdown-item py-2 small text-wrap rounded-2 mt-1 @(!item.IsRead ? "bg-light fw-medium" : "")" href="@Url.Content("~" + SwapIt.BLL.Rules.NotificationLinks.ResolveUrl(item.Type, item.RelatedEntityType, item.RelatedEntityId))">
                         <div class="d-flex align-items-start gap-2">
                             <i class="bi @iconClass mt-1"></i>
                             <div class="flex-grow-1 min-w-0">

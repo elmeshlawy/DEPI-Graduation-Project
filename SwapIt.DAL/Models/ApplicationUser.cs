@@ -5,14 +5,21 @@ using Microsoft.AspNetCore.Identity;
 
 namespace SwapIt.DAL.Models
 {
+    /// <summary>
+    /// Custom identity user extending ASP.NET Core Identity with marketplace profile data.
+    /// Represents registered platform members, sellers, swappers, and administrators (BR-16, BR-17).
+    /// </summary>
     public class ApplicationUser : IdentityUser<Guid>
     {
+        /// <summary>Public display name shown on listings and reviews (BR-17).</summary>
         public string FullName { get; set; } = string.Empty;
+        /// <summary>Relative web path to uploaded avatar image, or null for default avatar.</summary>
         public string? AvatarPath { get; set; }
+        /// <summary>Security lock flag set by admin; blocked users cannot log in, list, or trade (BR-16).</summary>
         public bool IsBlocked { get; set; } = false;
+        /// <summary>UTC timestamp when the user registered.</summary>
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-        // Navigations
         public ICollection<Notification> Notifications { get; set; } = new List<Notification>();
         public ICollection<Report> Reports { get; set; } = new List<Report>();
         public ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();

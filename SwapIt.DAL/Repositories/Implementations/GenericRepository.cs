@@ -10,6 +10,12 @@ using System.Threading.Tasks;
 
 namespace SwapIt.DAL.Repositories.Implementations
 {
+    /// <summary>
+    /// Generic EF Core repository implementation.
+    /// Uses AsNoTracking by default for high-performance read queries, and tracks entities for updates.
+    /// Sits at the DAL foundation: AppDbContext -> GenericRepository -> UnitOfWork.
+    /// </summary>
+    /// <typeparam name="T">Database entity type.</typeparam>
     public class GenericRepository<T> : IGenericRepository<T> where T : class
     {
         protected readonly AppDbContext _context;
@@ -24,6 +30,7 @@ namespace SwapIt.DAL.Repositories.Implementations
         public virtual async Task<T?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
             await _set.FirstOrDefaultAsync(e => EF.Property<Guid>(e, "Id") == id, ct);
 
+        // Untracked read query minimizes memory overhead and garbage collection pressure
         public virtual async Task<IReadOnlyList<T>> GetAllAsync(CancellationToken ct = default) =>
             await _set.AsNoTracking().ToListAsync(ct);
 

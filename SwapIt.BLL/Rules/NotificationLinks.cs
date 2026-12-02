@@ -7,23 +7,30 @@ namespace SwapIt.BLL.Rules
     {
         public static string ResolveUrl(NotificationType type, string? relatedEntityType, Guid? relatedEntityId)
         {
-            if (!relatedEntityId.HasValue && string.IsNullOrEmpty(relatedEntityType))
+            if (type == NotificationType.OrderStatusChanged && relatedEntityType == "Listing")
             {
-                return "/Notifications";
+                return relatedEntityId.HasValue ? $"/Listings/Details/{relatedEntityId}" : "/Listings/MyListings";
             }
 
             switch (type)
             {
+                case NotificationType.ProposalCancelled:
                 case NotificationType.ProposalReceived:
                     return "/Swaps/Received";
 
                 case NotificationType.ProposalAccepted:
-                    return relatedEntityId.HasValue
-                        ? $"/SwapOrders/Confirm?proposalId={relatedEntityId.Value}"
-                        : "/Swaps/Sent";
+                    if (!relatedEntityId.HasValue)
+                    {
+                        return "/Swaps/Sent";
+                    }
+                    if (string.Equals(relatedEntityType, "SwapOrder", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(relatedEntityType, "Order", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return $"/SwapOrders/Confirm?id={relatedEntityId.Value}";
+                    }
+                    return $"/SwapOrders/Confirm?proposalId={relatedEntityId.Value}";
 
                 case NotificationType.ProposalRejected:
-                case NotificationType.ProposalCancelled:
                 case NotificationType.ProposalClosed:
                     return "/Swaps/Sent";
 
@@ -59,8 +66,8 @@ namespace SwapIt.BLL.Rules
                     return relatedEntityId.HasValue ? $"/Orders/Details/{relatedEntityId.Value}" : "/Orders/MyPurchases";
 
                 case NotificationType.ReviewReceived:
-                    return relatedEntityId.HasValue
-                        ? $"/Orders/Details/{relatedEntityId.Value}"
+                    return relatedEntityType == "User" && relatedEntityId.HasValue
+                        ? $"/Users/Profile/{relatedEntityId.Value}"
                         : "/Account/Profile";
 
                 case NotificationType.ListingDeactivated:

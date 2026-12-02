@@ -681,23 +681,39 @@ a:hover {
 .search-header-form {
   position: relative;
   width: 100%;
-  max-width: 480px;
+  max-width: 560px;
 }
 
 .search-header-form .form-control {
-  padding-left: 2.5rem;
-  padding-right: 4.5rem;
+  height: 2.75rem;
+  padding-left: 2.6rem;
+  padding-right: 5.5rem;
   border-radius: 2rem;
-  background-color: var(--bg-page);
+  background-color: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+.search-header-form .form-control::placeholder {
+  color: #475569;
+  font-weight: 400;
+  opacity: 1;
+}
+
+.search-header-form .form-control:focus {
+  border-color: var(--primary-teal);
+  box-shadow: 0 0 0 0.2rem rgba(15, 118, 110, 0.18);
 }
 
 .search-header-form .search-icon {
   position: absolute;
-  left: 0.9rem;
+  left: 1rem;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--text-muted);
+  color: #475569;
   pointer-events: none;
+  z-index: 4;
 }
 
 .search-header-form .search-btn {
@@ -840,4 +856,80 @@ a:hover {
   .admin-sidebar.show {
     left: 0;
   }
+}
+
+/* ==========================================================================
+   Home hero search: readable text, placeholders and dropdown options
+   ========================================================================== */
+.hero-search .form-control,
+.hero-search .form-select {
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+.hero-search .form-control::placeholder {
+  color: #475569;
+  font-weight: 400;
+  opacity: 1;
+}
+
+.hero-search .form-select option {
+  color: #0F172A;
+  background-color: #FFFFFF;
+}
+
+/* ==========================================================================
+   Listing form: clearly show the selected Deal Type card
+   ========================================================================== */
+.deal-type-card {
+  border: 2px solid var(--border-color) !important;
+  background-color: #FFFFFF;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.deal-type-card:hover {
+  border-color: #94A3B8 !important;
+}
+
+.btn-check:checked + .deal-type-card {
+  border-color: #0F172A !important;
+  background-color: #F8FAFC;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.12);
+}
+
+.btn-check:checked + .deal-type-card::after {
+  content: "\F26A";
+  font-family: "bootstrap-icons";
+  position: absolute;
+  top: 0.5rem;
+  right: 0.6rem;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: #0F172A;
+}
+
+.btn-check:focus-visible + .deal-type-card {
+  outline: 2px solid var(--primary-teal);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Favorite hearts (cards + details page)
+   ========================================================================== */
+.listing-card a.favorite-btn-overlay {
+  text-decoration: none;
+}
+
+.listing-card .favorite-btn-overlay.active,
+.listing-card .favorite-btn-overlay.active i {
+  color: #EF4444;
+}
+
+.btn.favorite-toggle {
+  color: #64748B;
+}
+
+.btn.favorite-toggle:hover,
+.btn.favorite-toggle.active {
+  color: #EF4444;
 }

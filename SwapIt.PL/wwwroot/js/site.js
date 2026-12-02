@@ -34,18 +34,114 @@ document.addEventListener('DOMContentLoaded', function () {
     // 3. Form Submit-Button Loading State
     document.querySelectorAll('form').forEach(function (form) {
         form.addEventListener('submit', function (e) {
-            if (typeof $(form).valid === 'function' && !$(form).valid()) {
+            if (e.defaultPrevented || (window.jQuery && typeof window.jQuery.fn.valid === 'function' && !window.jQuery(form).valid())) {
                 return;
             }
 
-            const submitBtn = form.querySelector('button[type="submit"]:not(.no-loading)');
-            if (submitBtn && !submitBtn.disabled) {
+            const submitBtn = e.submitter || form.querySelector('button[type="submit"]');
+            if (submitBtn && submitBtn.tagName === 'BUTTON' && !submitBtn.disabled && !submitBtn.classList.contains('no-loading')) {
                 submitBtn.dataset.originalContent = submitBtn.innerHTML;
                 const spinner = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>';
                 submitBtn.innerHTML = spinner + (submitBtn.dataset.loadingText || 'Please wait...');
                 submitBtn.classList.add('disabled');
             }
         });
+    });
+
+    // 3b. Show / hide password toggle (eye icon) on every password field inside an input-group
+    document.querySelectorAll('.input-group input[type="password"]').forEach(function (input) {
+        const group = input.closest('.input-group');
+        if (!group || group.querySelector('.password-toggle')) return;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-outline-secondary password-toggle no-loading';
+        btn.setAttribute('aria-label', 'Show password');
+        btn.setAttribute('title', 'Show password');
+        btn.innerHTML = '<i class="bi bi-eye"></i>';
+
+        btn.addEventListener('click', function () {
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            btn.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+            btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+            btn.setAttribute('title', show ? 'Hide password' : 'Show password');
+            input.focus();
+        });
+
+        group.appendChild(btn);
+    });
+
+    // 3c. Favorite hearts: toggle in place (AJAX) instead of navigating to the Favorites page
+    function showFavoriteNotice(message) {
+        const el = document.createElement('div');
+        el.className = 'alert alert-danger shadow position-fixed bottom-0 end-0 m-3 small';
+        el.setAttribute('role', 'alert');
+        el.style.zIndex = '2000';
+        el.textContent = message;
+        document.body.appendChild(el);
+        setTimeout(function () { el.remove(); }, 3500);
+    }
+
+    function setFavoriteState(btn, isFavorited) {
+        btn.classList.toggle('active', !!isFavorited);
+        btn.setAttribute('title', isFavorited ? 'Remove from favorites' : 'Save to favorites');
+        const icon = btn.querySelector('i.bi');
+        if (icon) {
+            icon.classList.remove('bi-heart', 'bi-heart-fill');
+            icon.classList.add(isFavorited ? 'bi-heart-fill' : 'bi-heart');
+        }
+    }
+
+    document.addEventListener('submit', async function (e) {
+        const form = e.target instanceof Element ? e.target.closest('form[data-favorite-form]') : null;
+        if (!form) return;
+        e.preventDefault();
+
+        const btn = form.querySelector('button[type="submit"]');
+        if (!btn || btn.dataset.busy === '1') return;
+        btn.dataset.busy = '1';
+
+        try {
+            const resp = await fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin'
+            });
+
+            // Session expired: the server redirected us to the login page
+            if (resp.redirected && /\/Account\/Login/i.test(resp.url)) {
+                window.location.href = resp.url;
+                return;
+            }
+
+            const data = await resp.json();
+            if (data.success) {
+                setFavoriteState(btn, data.isFavorited);
+
+                // On the Favorites page an un-favorited item disappears right away
+                const item = btn.closest('[data-favorites-item]');
+                if (item && !data.isFavorited) {
+                    item.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+                    item.style.opacity = '0';
+                    item.style.transform = 'scale(0.95)';
+                    setTimeout(function () {
+                        const row = item.parentElement;
+                        item.remove();
+                        if (row && row.querySelectorAll('[data-favorites-item]').length === 0) {
+                            window.location.reload(); // shows the empty state
+                        }
+                    }, 250);
+                }
+            } else {
+                showFavoriteNotice(data.message || 'Could not update your favorites. Please try again.');
+            }
+        } catch (err) {
+            showFavoriteNotice('Could not update your favorites. Please try again.');
+        } finally {
+            btn.dataset.busy = '0';
+        }
     });
 
     // 4. Reusable Confirm Modal Wiring

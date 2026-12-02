@@ -4,7 +4,6 @@
 }
 
 <div class="container py-4">
-    <!-- Breadcrumbs -->
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb">
             <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-teal text-decoration-none">Home</a></li>
@@ -13,7 +12,6 @@
         </ol>
     </nav>
 
-    <!-- Header Section -->
     <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
         <div class="card-body p-4">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
@@ -27,7 +25,6 @@
                     </p>
                 </div>
 
-                <!-- Action Buttons -->
                 <div class="d-flex flex-wrap gap-2">
                     @if (!Model.MyConfirmed && Model.Status == SwapIt.DAL.Models.Enums.OrderStatus.AwaitingConfirmation)
                     {
@@ -82,9 +79,7 @@
     </div>
 
     <div class="row g-4">
-        <!-- Main Content Column -->
         <div class="col-lg-8">
-            <!-- Both Items Side-by-Side Card -->
             <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
                 <div class="card-header bg-white py-3 border-bottom">
                     <h2 class="h6 fw-bold text-dark mb-0">
@@ -93,7 +88,6 @@
                 </div>
                 <div class="card-body p-4">
                     <div class="row align-items-center g-4">
-                        <!-- My Item -->
                         <div class="col-md-5 text-center text-md-start">
                             <div class="badge bg-light text-muted border mb-2">You Send</div>
                             <div class="d-flex align-items-center gap-3">
@@ -122,7 +116,6 @@
                             </div>
                         </div>
 
-                        <!-- Divider -->
                         <div class="col-md-2 text-center text-teal fs-2">
                             <i class="bi bi-arrow-left-right"></i>
                         </div>
@@ -159,7 +152,6 @@
                 </div>
             </div>
 
-            <!-- Confirmation & Fulfillment Status Grid -->
             <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
                 <div class="card-header bg-white py-3 border-bottom">
                     <h2 class="h6 fw-bold text-dark mb-0">
@@ -219,7 +211,6 @@
                 </div>
             </div>
 
-            <!-- Courier Shipping & Tracking Card -->
             <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
                 <div class="card-header bg-white py-3 border-bottom">
                     <h2 class="h6 fw-bold text-dark mb-0">
@@ -249,9 +240,7 @@
             </div>
         </div>
 
-        <!-- Right Column: Timeline & Partner Info -->
         <div class="col-lg-4">
-            <!-- Swap Partner Profile -->
             <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
                 <div class="card-header bg-white py-3 border-bottom">
                     <h2 class="h6 fw-bold text-dark mb-0">Swap Partner</h2>
@@ -276,7 +265,6 @@
                 </div>
             </div>
 
-            <!-- Order Timeline -->
             <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
                 <div class="card-header bg-white py-3 border-bottom">
                     <h2 class="h6 fw-bold text-dark mb-0">

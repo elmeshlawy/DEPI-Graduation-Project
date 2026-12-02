@@ -1,7 +1,3 @@
-// ==========================================================================
-// SwapIt Admin Portal - Client-Side Scripts (CSP Compliant)
-// ==========================================================================
-
 document.addEventListener('DOMContentLoaded', function () {
 
     // 1. Image Fallback Handling (Capturing Event - No inline onerror needed)
@@ -73,9 +69,9 @@ document.addEventListener('DOMContentLoaded', function () {
     if (dashboardChartEl && typeof Chart !== 'undefined' && dashboardDataScript) {
         try {
             const chartData = JSON.parse(dashboardDataScript.textContent || '{}');
-            const labels = chartData.labels || ['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'];
-            const revenue = chartData.revenue || [1200, 2400, 3100, 4800, 5600, 7200];
-            const orders = chartData.orders || [15, 28, 35, 52, 64, 88];
+            const labels = chartData.labels || [];
+            const revenue = chartData.revenue || [];
+            const orders = chartData.orders || [];
 
             new Chart(dashboardChartEl, {
                 type: 'line',
@@ -140,8 +136,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (revenueChartEl && typeof Chart !== 'undefined' && revenueDataScript) {
         try {
             const chartData = JSON.parse(revenueDataScript.textContent || '{}');
-            const labels = chartData.labels || ['Week 1', 'Week 2', 'Week 3', 'Week 4'];
-            const revenue = chartData.revenue || [1200, 1850, 2400, 3100];
+            const labels = chartData.labels || [];
+            const revenue = chartData.revenue || [];
 
             new Chart(revenueChartEl, {
                 type: 'bar',

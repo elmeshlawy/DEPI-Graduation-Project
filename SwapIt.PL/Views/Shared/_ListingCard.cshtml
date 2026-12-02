@@ -1,4 +1,5 @@
 @model SwapIt.DAL.Models.Listing
+@inject SwapIt.PL.Services.IFavoriteStateProvider FavoriteState
 
 @{
     var coverImg = Model.ListingImages?.FirstOrDefault(i => i.IsCover)?.ImagePath 
@@ -7,6 +8,7 @@
 
     var isInactiveOrClosed = Model.Status != SwapIt.DAL.Models.Enums.ListingStatus.Active;
     var cardDimmedClass = isInactiveOrClosed ? "listing-card-dimmed" : "";
+    var isFav = !isInactiveOrClosed && await FavoriteState.IsFavoriteAsync(Model.Id);
 }
 
 <div class="card listing-card card-hover @cardDimmedClass shadow-sm border-0">
@@ -39,12 +41,21 @@
         @* Favorite Heart Button (Only if active) *@
         @if (!isInactiveOrClosed)
         {
-            <form asp-controller="Favorites" asp-action="Toggle" asp-route-id="@Model.Id" method="post" class="d-inline">
-                @Html.AntiForgeryToken()
-                <button type="submit" class="favorite-btn-overlay no-loading" title="Save to favorites" aria-label="Favorite">
+            if (User.Identity != null && User.Identity.IsAuthenticated)
+            {
+                <form asp-controller="Favorites" asp-action="Toggle" asp-route-id="@Model.Id" method="post" class="d-inline" data-favorite-form>
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="favorite-btn-overlay no-loading@(isFav ? " active" : "")" title="@(isFav ? "Remove from favorites" : "Save to favorites")" aria-label="Favorite">
+                        <i class="bi @(isFav ? "bi-heart-fill" : "bi-heart")"></i>
+                    </button>
+                </form>
+            }
+            else
+            {
+                <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@(Context.Request.Path + Context.Request.QueryString)" class="favorite-btn-overlay no-loading text-decoration-none" title="Log in to save favorites" aria-label="Favorite">
                     <i class="bi bi-heart"></i>
-                </button>
-            </form>
+                </a>
+            }
         }
     </div>
 

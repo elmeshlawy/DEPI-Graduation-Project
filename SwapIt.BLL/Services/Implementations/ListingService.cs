@@ -146,6 +146,22 @@ namespace SwapIt.BLL.Services.Implementations
                                  !isOwner &&
                                  !isCurrentUserBlocked;
 
+            var missingCategoryIds = listing.ListingAcceptedCategories
+                .Where(lac => lac.Category == null || string.IsNullOrWhiteSpace(lac.Category.Name))
+                .Select(lac => lac.CategoryId)
+                .Distinct()
+                .ToList();
+
+            Dictionary<Guid, string>? categoryMap = null;
+            if (missingCategoryIds.Count > 0)
+            {
+                var loadedCategories = await _unitOfWork.Categories.Query()
+                    .Where(c => missingCategoryIds.Contains(c.Id))
+                    .Select(c => new { c.Id, c.Name })
+                    .ToListAsync(ct);
+                categoryMap = loadedCategories.ToDictionary(c => c.Id, c => c.Name);
+            }
+
             var dto = new ListingDetailsDto
             {
                 Id = listing.Id,
@@ -172,7 +188,9 @@ namespace SwapIt.BLL.Services.Implementations
                 AcceptedCategories = listing.ListingAcceptedCategories.Select(lac => new ListingAcceptedCategoryDto
                 {
                     CategoryId = lac.CategoryId,
-                    CategoryName = lac.Category?.Name ?? string.Empty
+                    CategoryName = !string.IsNullOrWhiteSpace(lac.Category?.Name)
+                        ? lac.Category.Name
+                        : (categoryMap != null && categoryMap.TryGetValue(lac.CategoryId, out var catName) ? catName : string.Empty)
                 }).ToList(),
                 OwnerId = listing.OwnerId,
                 OwnerFullName = listing.Owner?.FullName ?? "SwapIt Member",
@@ -349,14 +367,13 @@ namespace SwapIt.BLL.Services.Implementations
                 return Result.Fail(validation.ErrorCode, validation.Message, validation.Errors);
 
             // Validate total photo count between 1 and 6
-            var keepingImages = listing.ListingImages.Where(img => dto.KeepImageIds.Contains(img.Id)).ToList();
+            var keepingImages = listing.ListingImages.Where(img => dto.KeepImageIds.Contains(img.Id)).OrderBy(img => img.SortOrder).ToList();
             var newImagesCount = dto.NewImages?.Count ?? 0;
             var totalPhotos = keepingImages.Count + newImagesCount;
 
             if (totalPhotos < 1 || totalPhotos > 6)
                 return Result.Fail(ErrorCode.ValidationError, "Listings must have between 1 and 6 photos.");
 
-            // Save new images
             var newlySavedFileUrls = new List<string>();
             if (dto.NewImages != null && dto.NewImages.Any())
             {
@@ -381,14 +398,10 @@ namespace SwapIt.BLL.Services.Implementations
                 }
             }
 
-            // Delete removed images from storage
-            var removedImages = listing.ListingImages.Where(img => !dto.KeepImageIds.Contains(img.Id)).ToList();
-            foreach (var rem in removedImages)
-            {
-                _fileStorageService.Delete(rem.ImagePath);
-            }
+            var removedImages = listing.ListingImages.Except(keepingImages).ToList();
+            foreach (var image in removedImages)
+                listing.ListingImages.Remove(image);
 
-            // Update basic fields
             listing.Title = dto.Title.Trim();
             listing.Description = dto.Description.Trim();
             listing.CategoryId = dto.CategoryId;
@@ -400,18 +413,11 @@ namespace SwapIt.BLL.Services.Implementations
             listing.WantedDescription = dto.ListingType != ListingType.Sale ? dto.WantedDescription?.Trim() : null;
             listing.CashTopUp = dto.ListingType != ListingType.Sale ? Math.Max(0, dto.CashTopUp) : 0m;
 
-            // Reconstruct ListingImages collection
-            listing.ListingImages.Clear();
             int sortOrder = 1;
-
-            foreach (var img in keepingImages)
+            foreach (var image in keepingImages)
             {
-                listing.ListingImages.Add(new ListingImage
-                {
-                    ImagePath = img.ImagePath,
-                    IsCover = (sortOrder == 1),
-                    SortOrder = sortOrder++
-                });
+                image.IsCover = sortOrder == 1;
+                image.SortOrder = sortOrder++;
             }
 
             foreach (var url in newlySavedFileUrls)
@@ -424,28 +430,32 @@ namespace SwapIt.BLL.Services.Implementations
                 });
             }
 
-            // Reconstruct AcceptedCategories
-            listing.ListingAcceptedCategories.Clear();
-            if (dto.ListingType != ListingType.Sale && !dto.AcceptAnyCategory && dto.AcceptedCategoryIds != null)
+            var wantedCategories = (dto.AcceptedCategoryIds ?? new List<Guid>()).ToHashSet();
+            if (dto.ListingType == ListingType.Sale || dto.AcceptAnyCategory)
+                wantedCategories.Clear();
+
+            foreach (var link in listing.ListingAcceptedCategories.ToList())
             {
-                foreach (var catId in dto.AcceptedCategoryIds.Distinct())
-                {
-                    listing.ListingAcceptedCategories.Add(new ListingAcceptedCategory
-                    {
-                        CategoryId = catId
-                    });
-                }
+                if (!wantedCategories.Remove(link.CategoryId))
+                    listing.ListingAcceptedCategories.Remove(link);
             }
+            foreach (var categoryId in wantedCategories)
+                listing.ListingAcceptedCategories.Add(new ListingAcceptedCategory { CategoryId = categoryId });
 
             try
             {
                 await _unitOfWork.SaveChangesAsync(ct);
-                return Result.Ok();
             }
             catch (DbUpdateConcurrencyException)
             {
+                foreach (var url in newlySavedFileUrls)
+                    _fileStorageService.Delete(url);
                 return Result.Fail(ErrorCode.Conflict, "This listing was modified by another operation. Please refresh and try again.");
             }
+            foreach (var image in removedImages)
+                _fileStorageService.Delete(image.ImagePath);
+
+            return Result.Ok();
         }
 
         public async Task<Result> DeactivateAsync(Guid userId, Guid id, CancellationToken ct = default)

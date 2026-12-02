@@ -5,7 +5,6 @@
 }
 
 <div class="container py-5">
-    <!-- Breadcrumb & Header -->
     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
         <div>
             <nav aria-label="breadcrumb" class="mb-1">
@@ -25,9 +24,7 @@
     </div>
 
     <div class="row g-4">
-        <!-- Left: Item, Earnings Breakdown, Fulfillment -->
         <div class="col-12 col-lg-8">
-            <!-- Sold Item Card -->
             <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
                 <h5 class="fw-bold mb-3">Item Sold</h5>
                 <div class="d-flex flex-column flex-sm-row gap-3 align-items-sm-center pb-3 border-bottom">
@@ -72,7 +69,6 @@
                 </div>
             </div>
 
-            <!-- Fulfillment / Shipping Info Card -->
             <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
                 <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
                     <i class="bi bi-box-seam text-teal" style="color: var(--primary-teal);"></i>
@@ -91,7 +87,6 @@
                 </div>
             </div>
 
-            <!-- Order Timeline -->
             <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
                 <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
                     <i class="bi bi-clock-history text-teal" style="color: var(--primary-teal);"></i>
@@ -101,14 +96,11 @@
             </div>
         </div>
 
-        <!-- Right: Actions & Buyer Info -->
         <div class="col-12 col-lg-4">
-            <!-- Action Card -->
             <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
                 <h5 class="fw-bold mb-3">Seller Actions</h5>
 
                 <div class="d-grid gap-2">
-                    <!-- Pending Actions: Confirm or Reject -->
                     @if (Model.CanConfirm)
                     {
                         <form asp-controller="Sales" asp-action="Confirm" asp-route-id="@Model.OrderId" method="post">
@@ -131,7 +123,6 @@
                     }
                     else if (Model.CanCancel)
                     {
-                        <!-- Cancel Confirmed Order -->
                         <button type="button" class="btn btn-outline-danger py-2 fw-semibold"
                                 data-bs-toggle="modal"
                                 data-bs-target="#confirmModal"

@@ -10,7 +10,7 @@ namespace SwapIt.BLL.DTOs.Admin
         public string? OldValue { get; set; }
         public string? NewValue { get; set; }
         public string? Reason { get; set; }
-        public Guid AdminUserId { get; set; }
+        public Guid? AdminUserId { get; set; }
     }
 
     public class AuditLogItemDto
@@ -22,7 +22,7 @@ namespace SwapIt.BLL.DTOs.Admin
         public string? OldValue { get; set; }
         public string? NewValue { get; set; }
         public string? Reason { get; set; }
-        public Guid AdminUserId { get; set; }
+        public Guid? AdminUserId { get; set; }
         public string AdminUserName { get; set; } = string.Empty;
         public string AdminEmail { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }

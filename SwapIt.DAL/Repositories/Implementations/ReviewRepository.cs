@@ -10,6 +10,10 @@ using System.Threading.Tasks;
 
 namespace SwapIt.DAL.Repositories.Implementations
 {
+    /// <summary>
+    /// Review repository implementation (BR-11, BR-17).
+    /// Calculates aggregate user star ratings and checks one-review-per-order constraints.
+    /// </summary>
     public class ReviewRepository : GenericRepository<Review>, IReviewRepository
     {
         public ReviewRepository(AppDbContext context) : base(context) { }
@@ -30,6 +34,7 @@ namespace SwapIt.DAL.Repositories.Implementations
                                     .Select(r => (decimal)r.Rating)
                                     .ToListAsync(ct);
 
+            // New users with 0 reviews start with a default rating of 5.0 (0 reviews)
             if (!ratings.Any())
             {
                 return (5.0m, 0);

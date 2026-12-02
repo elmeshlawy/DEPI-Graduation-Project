@@ -5,7 +5,6 @@
 }
 
 <div class="container-fluid py-2">
-    <!-- Header -->
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
             <h1 class="h3 fw-bold text-dark mb-1">Platform Revenue Report</h1>
@@ -24,7 +23,6 @@
         </div>
     </div>
 
-    <!-- Date Filter Card -->
     <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
         <div class="card-body p-3 p-md-4">
             <form method="get" asp-area="Admin" asp-controller="Reports" asp-action="Revenue">
@@ -52,7 +50,6 @@
 
     <!-- Metric Summaries (Completed Orders Only) -->
     <div class="row g-3 mb-4">
-        <!-- Completed Orders Count -->
         <div class="col-sm-6 col-xl-3">
             <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
                 <div class="card-body p-3">
@@ -63,7 +60,6 @@
             </div>
         </div>
 
-        <!-- Total GMV -->
         <div class="col-sm-6 col-xl-3">
             <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
                 <div class="card-body p-3">
@@ -74,7 +70,6 @@
             </div>
         </div>
 
-        <!-- Total Commissions -->
         <div class="col-sm-6 col-xl-3">
             <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
                 <div class="card-body p-3">
@@ -85,7 +80,6 @@
             </div>
         </div>
 
-        <!-- Total Net Revenue -->
         <div class="col-sm-6 col-xl-3">
             <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
                 <div class="card-body p-3">
@@ -97,7 +91,6 @@
         </div>
     </div>
 
-    <!-- Chart: Revenue Trend -->
     <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
         <div class="card-header bg-white py-3 border-bottom">
             <h2 class="h6 fw-bold text-dark mb-0">
@@ -111,7 +104,6 @@
         </div>
     </div>
 
-    <!-- Completed Orders Table -->
     <div class="card border-0 shadow-sm rounded-3 bg-white overflow-hidden mb-4">
         <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
             <span class="fw-semibold text-dark">
@@ -185,7 +177,6 @@
         </div>
     </div>
 
-    <!-- Pagination -->
     @if (Model.Pagination != null && Model.Pagination.TotalPages > 1)
     {
         <partial name="_Pagination" model="@Model.Pagination" />
@@ -196,8 +187,8 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" nonce="@Context.Items["CspNonce"]"></script>
     <script id="revenueChartData" type="application/json" nonce="@Context.Items["CspNonce"]">
         @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new {
-            labels = Model.ChartLabels.Any() ? Model.ChartLabels : new List<string> { "Week 1", "Week 2", "Week 3", "Week 4" },
-            revenue = Model.ChartRevenue.Any() ? Model.ChartRevenue : new List<decimal> { 1200, 1850, 2400, 3100 }
+            labels = Model.ChartLabels,
+            revenue = Model.ChartRevenue
         }))
     </script>
 }

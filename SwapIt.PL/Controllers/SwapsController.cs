@@ -100,6 +100,17 @@ namespace SwapIt.PL.Controllers
             return View("Sent", vm);
         }
 
+        [HttpGet("Create")]
+        public IActionResult Create([FromQuery] Guid targetListingId)
+        {
+            if (targetListingId == Guid.Empty)
+            {
+                return NotFound();
+            }
+
+            return RedirectToAction(nameof(Propose), new { targetListingId });
+        }
+
         [HttpGet("Propose")]
         public async Task<IActionResult> Propose([FromQuery] Guid targetListingId, CancellationToken ct = default)
         {

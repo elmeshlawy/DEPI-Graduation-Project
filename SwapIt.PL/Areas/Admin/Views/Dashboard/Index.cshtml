@@ -5,7 +5,6 @@
 }
 
 <div class="container-fluid py-2">
-    <!-- Page Header -->
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
             <h1 class="h3 fw-bold text-dark mb-1">Platform Dashboard</h1>
@@ -21,9 +20,7 @@
         </div>
     </div>
 
-    <!-- Top Metric Cards -->
     <div class="row g-3 mb-4">
-        <!-- Total Users -->
         <div class="col-sm-6 col-xl-3">
             <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
                 <div class="card-body p-3">
@@ -43,7 +40,6 @@
             </div>
         </div>
 
-        <!-- Active Listings -->
         <div class="col-sm-6 col-xl-3">
             <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
                 <div class="card-body p-3">
@@ -63,7 +59,6 @@
             </div>
         </div>
 
-        <!-- Orders Waiting Action -->
         <div class="col-sm-6 col-xl-3">
             <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
                 <div class="card-body p-3">
@@ -81,7 +76,6 @@
             </div>
         </div>
 
-        <!-- Total Fees Earned -->
         <div class="col-sm-6 col-xl-3">
             <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
                 <div class="card-body p-3">
@@ -100,7 +94,6 @@
         </div>
     </div>
 
-    <!-- Orders Status Pills Strip -->
     <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
         <div class="card-header bg-white py-3 border-bottom">
             <h2 class="h6 fw-bold text-dark mb-0">Orders Distribution by Status</h2>
@@ -123,7 +116,6 @@
         </div>
     </div>
 
-    <!-- Chart & Analytics Section -->
     <div class="row g-4 mb-4">
         <div class="col-xl-8">
             <div class="card border-0 shadow-sm rounded-3 bg-white h-100">
@@ -172,7 +164,6 @@
         </div>
     </div>
 
-    <!-- Recent Orders Table -->
     <div class="card border-0 shadow-sm rounded-3 bg-white overflow-hidden mb-4">
         <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
             <div>
@@ -251,13 +242,12 @@
 </div>
 
 @section Scripts {
-    <!-- Chart.js CDN -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" nonce="@Context.Items["CspNonce"]"></script>
     <script id="dashboardChartData" type="application/json" nonce="@Context.Items["CspNonce"]">
         @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new {
-            labels = Model.ChartLabels.Any() ? Model.ChartLabels : new List<string> { "Jun", "Jul", "Aug", "Sep", "Oct", "Nov" },
-            revenue = Model.MonthlyRevenue.Any() ? Model.MonthlyRevenue : new List<decimal> { 1200, 2400, 3100, 4800, 5600, 7200 },
-            orders = Model.MonthlyOrderCounts.Any() ? Model.MonthlyOrderCounts : new List<int> { 15, 28, 35, 52, 64, 88 }
+            labels = Model.ChartLabels,
+            revenue = Model.MonthlyRevenue,
+            orders = Model.MonthlyOrderCounts
         }))
     </script>
 }

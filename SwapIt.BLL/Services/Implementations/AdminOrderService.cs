@@ -319,12 +319,12 @@ namespace SwapIt.BLL.Services.Implementations
                 return guard;
             }
 
-            if (string.IsNullOrWhiteSpace(text) || text.Trim().Length > 1000)
+            if (string.IsNullOrWhiteSpace(text) || text.Trim().Length > 500)
             {
-                return Result.Fail(ErrorCode.ValidationError, "Internal note cannot be empty and must not exceed 1000 characters.");
+                return Result.Fail(ErrorCode.ValidationError, "Internal note cannot be empty and must not exceed 500 characters.");
             }
 
-            var order = await _uow.Orders.Query()
+            var order = await _uow.Orders.Query(track: true)
                 .Include(o => o.OrderStatusHistories)
                 .Include(o => o.OrderNotes)
                 .FirstOrDefaultAsync(o => o.Id == orderId, ct);
@@ -348,17 +348,6 @@ namespace SwapIt.BLL.Services.Implementations
 
             order.InternalNote = text.Trim();
 
-            var history = new OrderStatusHistory
-            {
-                Id = Guid.NewGuid(),
-                OrderId = order.Id,
-                FromStatus = order.Status,
-                ToStatus = order.Status,
-                Note = $"[Internal Admin Note] {text.Trim()}",
-                ChangedByUserId = adminId,
-                ChangedAt = nowUtc
-            };
-            order.OrderStatusHistories.Add(history);
 
             await _auditService.LogActionAsync(new CreateAuditLogDto
             {

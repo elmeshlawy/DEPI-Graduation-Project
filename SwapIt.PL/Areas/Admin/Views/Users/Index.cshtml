@@ -5,7 +5,6 @@
 }
 
 <div class="container-fluid py-2">
-    <!-- Header -->
     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
         <div>
             <h1 class="h3 fw-bold text-dark mb-1">Users Management</h1>
@@ -13,7 +12,6 @@
         </div>
     </div>
 
-    <!-- Search & Filter Card -->
     <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
         <div class="card-body p-3 p-md-4">
             <form method="get" asp-area="Admin" asp-controller="Users" asp-action="Index">
@@ -48,7 +46,6 @@
         </div>
     </div>
 
-    <!-- Users Table Card -->
     <div class="card border-0 shadow-sm rounded-3 bg-white overflow-hidden mb-4">
         <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
             <span class="fw-semibold text-dark">User Accounts (@Model.Users.Count())</span>
@@ -88,7 +85,6 @@
                             {
                                 var isSelf = user.Id == Model.CurrentAdminId;
                                 <tr>
-                                    <!-- User Avatar & Name -->
                                     <td class="ps-3">
                                         <div class="d-flex align-items-center gap-2">
                                             <div class="rounded-circle bg-teal-subtle text-teal fw-bold d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
@@ -101,13 +97,11 @@
                                         </div>
                                     </td>
 
-                                    <!-- Contact -->
                                     <td class="small">
                                         <div><i class="bi bi-envelope me-1 text-muted"></i>@user.Email</div>
                                         <div class="text-muted"><i class="bi bi-telephone me-1"></i>@(string.IsNullOrEmpty(user.PhoneNumber) ? "-" : user.PhoneNumber)</div>
                                     </td>
 
-                                    <!-- Role -->
                                     <td>
                                         @if (user.IsAdmin)
                                         {
@@ -121,7 +115,6 @@
                                         }
                                     </td>
 
-                                    <!-- Rating -->
                                     <td>
                                         <div class="d-flex align-items-center gap-1 small">
                                             <i class="bi bi-star-fill text-warning"></i>
@@ -129,18 +122,15 @@
                                         </div>
                                     </td>
 
-                                    <!-- Activity Counts -->
                                     <td class="small text-muted">
                                         <div>@user.ActiveListingsCount active items</div>
                                         <div>@user.OrdersCount orders</div>
                                     </td>
 
-                                    <!-- Joined Date -->
                                     <td class="small text-muted">
                                         @user.CreatedAt.ToString("MMM dd, yyyy")
                                     </td>
 
-                                    <!-- Status -->
                                     <td>
                                         @if (user.IsBlocked)
                                         {
@@ -156,7 +146,6 @@
                                         }
                                     </td>
 
-                                    <!-- Actions: Block button is hidden for Admins and for Current User -->
                                     <td class="text-end pe-3">
                                         @if (user.IsAdmin || isSelf)
                                         {
@@ -205,7 +194,6 @@
         </div>
     </div>
 
-    <!-- Pagination -->
     @if (Model.Pagination != null && Model.Pagination.TotalPages > 1)
     {
         <partial name="_Pagination" model="@Model.Pagination" />

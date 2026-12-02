@@ -25,11 +25,15 @@ using System.Linq;
 var builder = WebApplication.CreateBuilder(args);
 
 // 1. Data Access and Business Logic Services
-builder.Services.AddDataAccess(builder.Configuration);
 builder.Services.AddBusinessServices(builder.Configuration);
 
 // 2. PL Identity Bridge
+builder.Services.AddScoped<PasswordResetMailer>();
 builder.Services.AddScoped<IIdentityBridge, IdentityBridge>();
+
+// Favorite hearts: one lookup per request tells every listing card whether it is saved by the current user
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IFavoriteStateProvider, FavoriteStateProvider>();
 
 // Startup validation: Ensure IIdentityBridge is registered
 if (builder.Services.All(s => s.ServiceType != typeof(IIdentityBridge)))
@@ -41,7 +45,9 @@ if (builder.Services.All(s => s.ServiceType != typeof(IIdentityBridge)))
 builder.Services.Configure<UploadOptions>(options =>
 {
     options.RootPath = builder.Environment.WebRootPath ?? Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
-    options.RequestPath = "/uploads";
+    // Files are stored in wwwroot/uploads/<folder>/ and the storage service already adds "/uploads/" to the URL.
+    // A non-empty prefix here produced broken links like /uploads/uploads/listings/xxx.jpg.
+    options.RequestPath = string.Empty;
 });
 
 // 4. ASP.NET Core Identity with ApplicationUser, Guid keys, and Roles
@@ -80,6 +86,7 @@ builder.Services.ConfigureApplicationCookie(options =>
     // Immediate rejection of blocked users during cookie principal validation (BR-16)
     options.Events.OnValidatePrincipal = async context =>
     {
+        await SecurityStampValidator.ValidatePrincipalAsync(context);
         if (context.Principal == null)
         {
             return;
@@ -114,6 +121,12 @@ if (builder.Configuration.GetValue<bool>("Background:Enabled", true))
 
 var app = builder.Build();
 
+if (args.Contains("--validate-routes-only"))
+{
+    SwapIt.PL.Validation.ViewRouteValidator.ValidateViewLinks(app.Environment.ContentRootPath, app.Logger);
+    return;
+}
+
 // 7. Physical Upload Directories Initialization
 var webRoot = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
 var listingsUploadDir = Path.Combine(webRoot, "uploads", "listings");
@@ -131,10 +144,11 @@ if (!Directory.Exists(avatarsUploadDir))
 // 8. Security Headers
 app.UseMiddleware<SecurityHeadersMiddleware>();
 
-// 9. Error Handling Pipeline
+// 9. Error Handling Pipeline & Development Route Validation
 if (app.Environment.IsDevelopment())
 {
     app.UseDeveloperExceptionPage();
+    SwapIt.PL.Validation.ViewRouteValidator.ValidateViewLinks(app.Environment.ContentRootPath, app.Logger);
 }
 else
 {
@@ -146,11 +160,17 @@ app.UseStatusCodePagesWithReExecute("/Home/StatusCodeHandler", "?code={0}");
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 
+// Backward compatibility: photos saved earlier were stored with the duplicated "/uploads/uploads/..." URL.
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.Combine(webRoot, "uploads")),
+    RequestPath = "/uploads/uploads"
+});
+
 app.UseRouting();
 
 // 10. Authentication & Authorization Pipeline
 app.UseAuthentication();
-app.UseMiddleware<BlockedUserMiddleware>();
 app.UseAuthorization();
 
 // 11. Endpoint Routing
@@ -184,6 +204,11 @@ using (var scope = app.Services.CreateScope())
     {
         logger.LogError(ex, "An error occurred during database migration or seeding: {Message}", ex.Message);
     }
+}
+
+if (args.Contains("--seed-only"))
+{
+    return;
 }
 
 app.Run();

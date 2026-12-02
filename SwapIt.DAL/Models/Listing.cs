@@ -6,14 +6,23 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SwapIt.DAL.Models
 {
+    /// <summary>
+    /// Represents an item offered on the marketplace for sale, swap, or both (BR-01, BR-02).
+    /// Enforces optimistic concurrency via RowVersion (BR-04) and soft-deletion (BR-14).
+    /// </summary>
     public class Listing
     {
         public Guid Id { get; set; }
+        /// <summary>Headline title of the listed item.</summary>
         public string Title { get; set; } = string.Empty;
+        /// <summary>Detailed description of item specifications and history.</summary>
         public string Description { get; set; } = string.Empty;
+        /// <summary>Item condition grade (New, LikeNew, Good, Fair, Poor).</summary>
         public ItemCondition Condition { get; set; }
+        /// <summary>Egyptian governorate where the item is physically located (BR-17).</summary>
         public string Governorate { get; set; } = string.Empty;
 
+        /// <summary>Transaction mode: Sale, Swap, or Both (BR-01).</summary>
         public ListingType ListingType { get; set; }
 
         [NotMapped]
@@ -23,19 +32,30 @@ namespace SwapIt.DAL.Models
             set => ListingType = value;
         }
 
+        /// <summary>Required selling price for Sale/Both listings; null or unused for Swap-only (BR-01).</summary>
         public decimal? Price { get; set; }
+        /// <summary>If true, accepts swap offers from any category; if false, restricted by AcceptedCategories.</summary>
         public bool AcceptAnyCategory { get; set; } = true;
 
+        /// <summary>Text description of desired trade items when listing supports swaps.</summary>
         public string? WantedDescription { get; set; }
+        /// <summary>Optional cash top-up demanded or offered with the item in a swap trade (BR-01, BR-10).</summary>
         public decimal CashTopUp { get; set; }
+        /// <summary>Current state: Active, Reserved, Sold, Swapped, Inactive (BR-03, BR-04).</summary>
         public ListingStatus Status { get; set; } = ListingStatus.Active;
+        /// <summary>Soft-delete flag; soft-deleted listings are filtered out from public queries (BR-14).</summary>
         public bool IsDeleted { get; set; } = false;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+        /// <summary>
+        /// Concurrency token updated by SQL Server on every row modification (BR-04).
+        /// Prevents race conditions when two users simultaneously place orders or accept swaps.
+        /// </summary>
         [Timestamp]
         public byte[] RowVersion { get; set; } = Array.Empty<byte>();
 
         // Navigation Properties
+        /// <summary>Identifier of the user who owns the listing; cannot trade with self (BR-05).</summary>
         public Guid OwnerId { get; set; }
         public ApplicationUser? Owner { get; set; }
 

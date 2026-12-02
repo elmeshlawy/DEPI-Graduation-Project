@@ -14,7 +14,6 @@
         </a>
     </div>
 
-    <!-- Status Filter Tabs -->
     <ul class="nav nav-pills mb-4 gap-1 p-1 bg-white rounded-3 shadow-xs border d-inline-flex">
         <li class="nav-item">
             <a class="nav-link py-2 px-3 small fw-semibold @(Model.ActiveTab == "all" || string.IsNullOrEmpty(Model.ActiveTab) ? "active bg-teal" : "text-muted")" asp-controller="Listings" asp-action="MyListings" asp-route-status="all">
@@ -48,7 +47,6 @@
         </li>
     </ul>
 
-    <!-- Listings Table / Cards -->
     @if (Model.Listings != null && Model.Listings.Any())
     {
         <div class="row g-3">
@@ -60,7 +58,6 @@
                 <div class="col-12">
                     <div class="card border-0 shadow-sm rounded-3 p-3 bg-white @(item.Status != SwapIt.DAL.Models.Enums.ListingStatus.Active ? "bg-light bg-opacity-50" : "")">
                         <div class="row align-items-center g-3">
-                            <!-- Image -->
                             <div class="col-auto">
                                 <a asp-controller="Listings" asp-action="Details" asp-route-id="@item.Id" class="d-block rounded-2 overflow-hidden position-relative" style="width: 100px; height: 80px;">
                                     <img src="@coverImg" alt="@item.Title" class="w-100 h-100 object-fit-cover" />
@@ -71,7 +68,6 @@
                                 </a>
                             </div>
 
-                            <!-- Info -->
                             <div class="col">
                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                                     @await Html.PartialAsync("_TypeBadge", item.ListingType)
@@ -106,7 +102,6 @@
                                 </div>
                             </div>
 
-                            <!-- Actions -->
                             <div class="col-12 col-md-auto text-md-end">
                                 <div class="d-flex flex-wrap gap-2 justify-content-md-end">
                                     <!-- Edit Button (Disabled visually if locked) -->
@@ -123,7 +118,6 @@
                                         </button>
                                     }
 
-                                    <!-- Deactivate / Reactivate -->
                                     @if (item.Status == SwapIt.DAL.Models.Enums.ListingStatus.Active)
                                     {
                                         <form asp-controller="Listings" asp-action="Deactivate" asp-route-id="@item.Id" method="post" class="d-inline">

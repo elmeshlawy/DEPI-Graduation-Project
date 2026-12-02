@@ -11,12 +11,17 @@ using System.Threading.Tasks;
 
 namespace SwapIt.DAL.Repositories.Implementations
 {
+    /// <summary>
+    /// Repository implementing listing persistence, complex catalog searches, and owner-bound queries (BR-01, BR-03, BR-14).
+    /// Enforces IDOR barriers so members can only mutate their own listings, while admins can search all records via IgnoreQueryFilters.
+    /// </summary>
     public class ListingRepository : GenericRepository<Listing>, IListingRepository
     {
         public ListingRepository(AppDbContext context) : base(context) { }
 
         public async Task<Listing?> GetDetailsAsync(Guid id, CancellationToken ct = default)
         {
+            // Eager-load image gallery, category taxonomy, owner profile, and accepted trade categories
             return await _set.AsNoTracking()
                 .Include(l => l.ListingImages.OrderBy(i => i.SortOrder))
                 .Include(l => l.Category)
@@ -39,6 +44,7 @@ namespace SwapIt.DAL.Repositories.Implementations
             int pageSize,
             CancellationToken ct = default)
         {
+            // Only Active listings are public and trade-eligible (BR-03)
             var q = _set.AsNoTracking().Where(l => l.Status == ListingStatus.Active);
 
             if (!string.IsNullOrWhiteSpace(query))
@@ -49,6 +55,7 @@ namespace SwapIt.DAL.Repositories.Implementations
 
             if (listingType.HasValue)
             {
+                // Listings marked 'Both' allow both Sale and Swap, so they match either filter (BR-01)
                 q = q.Where(l => l.ListingType == listingType.Value || l.ListingType == ListingType.Both);
             }
 
@@ -136,6 +143,7 @@ namespace SwapIt.DAL.Repositories.Implementations
 
             return await q.Include(l => l.ListingImages.OrderBy(i => i.SortOrder))
                           .Include(l => l.ListingAcceptedCategories)
+                              .ThenInclude(lac => lac.Category)
                           .Include(l => l.Category)
                           .FirstOrDefaultAsync(l => l.Id == id && l.OwnerId == ownerId, ct);
         }
@@ -161,6 +169,7 @@ namespace SwapIt.DAL.Repositories.Implementations
             Guid? ownerId = null,
             CancellationToken ct = default)
         {
+            // IgnoreQueryFilters allows administrators to view soft-deleted listings (BR-14, BR-16)
             var q = _set.AsNoTracking().IgnoreQueryFilters();
 
             if (!string.IsNullOrWhiteSpace(search))

@@ -5,7 +5,6 @@
 }
 
 <div class="container-fluid py-2">
-    <!-- Header -->
     <div class="mb-4">
         <h1 class="h3 fw-bold text-dark mb-1">Platform Fee Settings</h1>
         <p class="text-muted small mb-0">Configure transactional commissions, swap platform charges, and standardized courier shipping fees.</p>
@@ -25,7 +24,6 @@
                         @Html.AntiForgeryToken()
                         <input type="hidden" asp-for="Id" />
 
-                        <!-- Swap Fee Per Party -->
                         <div class="mb-4">
                             <label asp-for="SwapFeePerParty" class="form-label fw-semibold text-dark"></label>
                             <div class="input-group">
@@ -38,7 +36,6 @@
                             </div>
                         </div>
 
-                        <!-- Sale Commission Percent -->
                         <div class="mb-4">
                             <label asp-for="SaleCommissionPercent" class="form-label fw-semibold text-dark"></label>
                             <div class="input-group">
@@ -51,7 +48,6 @@
                             </div>
                         </div>
 
-                        <!-- Courier Shipping Fee -->
                         <div class="mb-4">
                             <label asp-for="ShippingFee" class="form-label fw-semibold text-dark"></label>
                             <div class="input-group">
@@ -64,7 +60,6 @@
                             </div>
                         </div>
 
-                        <!-- Last Updated Info -->
                         <div class="p-3 rounded-3 bg-light border mb-4">
                             <div class="d-flex align-items-center gap-2 small text-muted">
                                 <i class="bi bi-clock-history fs-5 text-teal"></i>
@@ -78,7 +73,6 @@
                             </div>
                         </div>
 
-                        <!-- Submit Button -->
                         <div class="d-flex justify-content-end pt-2 border-top">
                             <button type="submit" class="btn btn-teal shadow-xs px-4">
                                 <i class="bi bi-check2-circle me-1"></i> Save Fee Settings
@@ -89,7 +83,6 @@
             </div>
         </div>
 
-        <!-- Explanatory Guidelines Card -->
         <div class="col-lg-4 col-xl-5">
             <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
                 <div class="card-header bg-white py-3 border-bottom">

@@ -150,7 +150,9 @@ namespace SwapIt.BLL.Services.Implementations
                 return Result.Fail(ErrorCode.NotFound, "Party record not found.");
             }
 
-            // Snapshot address on party
+            if (myParty.DetailsConfirmed)
+                return Result.Ok();
+
             myParty.AddressLabel = address.Label;
             myParty.Street = address.Street;
             myParty.City = address.City;
@@ -164,7 +166,7 @@ namespace SwapIt.BLL.Services.Implementations
             // If BOTH parties have confirmed details -> transition order to Confirmed
             if (otherParty != null && otherParty.DetailsConfirmed)
             {
-                // Both confirmed!
+
                 order.PaymentMethod = dto.PaymentMethod;
 
                 var history = new OrderStatusHistory
@@ -177,10 +179,9 @@ namespace SwapIt.BLL.Services.Implementations
                     ChangedByUserId = userId,
                     ChangedAt = nowUtc
                 };
-                order.OrderStatusHistories.Add(history);
+                await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
                 order.Status = OrderStatus.Confirmed;
 
-                // Notify both parties
                 _notificationService.Create(
                     userId,
                     NotificationType.SwapDetailsConfirmed,
@@ -212,7 +213,7 @@ namespace SwapIt.BLL.Services.Implementations
                     ChangedByUserId = userId,
                     ChangedAt = nowUtc
                 };
-                order.OrderStatusHistories.Add(history);
+                await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
 
                 if (otherParty != null)
                 {
@@ -227,8 +228,7 @@ namespace SwapIt.BLL.Services.Implementations
                 }
             }
 
-            await _uow.SaveChangesAsync(ct);
-            return Result.Ok();
+            return await SaveConfirmationAsync(order, ct);
         }
 
         public async Task<Result<SwapOrderDetailsDto>> GetSwapOrderDetailsAsync(Guid orderId, Guid userId, CancellationToken ct = default)
@@ -251,6 +251,8 @@ namespace SwapIt.BLL.Services.Implementations
             var hasReviewed = await _uow.Reviews.HasUserReviewedOrderAsync(orderId, userId, ct);
 
             var histories = order.OrderStatusHistories
+                .Where(h => h.Note == null || (!h.Note.StartsWith("[Admin Note]", StringComparison.Ordinal) &&
+                                               !h.Note.StartsWith("[Internal Admin Note]", StringComparison.Ordinal)))
                 .OrderBy(h => h.ChangedAt)
                 .Select(h => new OrderStatusHistoryDto
                 {
@@ -330,13 +332,13 @@ namespace SwapIt.BLL.Services.Implementations
 
         public async Task<Result> ConfirmSwapReceiptAsync(Guid orderId, Guid userId, CancellationToken ct = default)
         {
-            var order = await _uow.SwapOrders.Query()
+            var order = await _uow.SwapOrders.Query(track: true)
                 .Include(o => o.OrderParties)
                     .ThenInclude(p => p.User)
                 .Include(o => o.OrderItems)
                     .ThenInclude(i => i.Listing)
                 .Include(o => o.OrderStatusHistories)
-                .FirstOrDefaultAsync(o => o.Id == orderId, ct);
+                .FirstOrDefaultAsync(o => o.Id == orderId && o.Type == OrderType.Swap && o.OrderParties.Any(p => p.UserId == userId), ct);
 
             if (order == null)
             {
@@ -370,7 +372,7 @@ namespace SwapIt.BLL.Services.Implementations
                     order.Id,
                     OrderStatus.Completed,
                     userId,
-                    "Buyer",
+                    "SwapParty",
                     note: "Both parties confirmed receipt of their swapped items. Swap completed.",
                     ct: ct);
             }
@@ -386,7 +388,7 @@ namespace SwapIt.BLL.Services.Implementations
                     ChangedByUserId = userId,
                     ChangedAt = nowUtc
                 };
-                order.OrderStatusHistories.Add(history);
+                await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
 
                 if (otherParty != null)
                 {
@@ -400,8 +402,23 @@ namespace SwapIt.BLL.Services.Implementations
                         "SwapOrder");
                 }
 
+                return await SaveConfirmationAsync(order, ct);
+            }
+        }
+
+        private async Task<Result> SaveConfirmationAsync(Order order, CancellationToken ct)
+        {
+            // Both parties can submit at once. Include the order's rowversion in the update
+            // even when only one party changed and the overall status stayed the same.
+            _uow.SwapOrders.MarkConfirmationChanged(order);
+            try
+            {
                 await _uow.SaveChangesAsync(ct);
                 return Result.Ok();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Result.Fail(ErrorCode.Conflict, "The order changed. Refresh and confirm again.");
             }
         }
 
@@ -411,7 +428,7 @@ namespace SwapIt.BLL.Services.Implementations
                 orderId,
                 OrderStatus.Cancelled,
                 userId,
-                "Buyer",
+                "SwapParty",
                 cancelReason: string.IsNullOrWhiteSpace(reason) ? "Cancelled by party." : reason.Trim(),
                 ct: ct);
         }

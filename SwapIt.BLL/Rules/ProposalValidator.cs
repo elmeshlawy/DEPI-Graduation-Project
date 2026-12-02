@@ -71,7 +71,7 @@ namespace SwapIt.BLL.Rules
             if (!targetListing.AcceptAnyCategory)
             {
                 var acceptedIds = targetAcceptedCategoryIds ??
-                    targetListing.AcceptedCategories?.Select(c => c.CategoryId).ToList() ??
+                    targetListing.ListingAcceptedCategories?.Select(c => c.CategoryId).ToList() ??
                     new List<Guid>();
 
                 if (!acceptedIds.Contains(offeredListing.CategoryId))
@@ -101,7 +101,7 @@ namespace SwapIt.BLL.Rules
             if (!targetListing.AcceptAnyCategory)
             {
                 var acceptedIds = targetAcceptedCategoryIds ??
-                    targetListing.AcceptedCategories?.Select(c => c.CategoryId).ToList() ??
+                    targetListing.ListingAcceptedCategories?.Select(c => c.CategoryId).ToList() ??
                     new List<Guid>();
 
                 if (!acceptedIds.Contains(offeredListing.CategoryId))

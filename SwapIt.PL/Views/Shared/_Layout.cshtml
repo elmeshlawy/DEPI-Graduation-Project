@@ -1,91 +1,70 @@
-﻿<!DOCTYPE html>
+﻿@using Microsoft.AspNetCore.Identity
+@inject UserManager<ApplicationUser> UserManager
+@{
+    // Show the member's full name (not the login email) in the account menu.
+    string displayName = "My Account";
+    string? displayEmail = null;
+    if (User.Identity != null && User.Identity.IsAuthenticated)
+    {
+        var currentUser = await UserManager.GetUserAsync(User);
+        displayName = !string.IsNullOrWhiteSpace(currentUser?.FullName)
+            ? currentUser!.FullName
+            : (User.Identity.Name ?? "My Account");
+        displayEmail = currentUser?.Email ?? User.Identity.Name;
+    }
+}
+<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - SwapIt Marketplace</title>
 
-    <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <!-- Bootstrap 5 CSS -->
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <!-- Bootstrap Icons CDN -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <!-- SwapIt Custom Theme -->
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
-    <!-- Main Top Navigation -->
     <header class="sticky-top">
         <nav class="navbar navbar-expand-lg navbar-custom">
             <div class="container">
-                <!-- Brand / Logo -->
                 <a class="navbar-brand navbar-brand-swapit me-3" asp-controller="Home" asp-action="Index">
                     <i class="bi bi-arrow-left-right text-teal" style="color: var(--primary-teal);"></i>Swap<span>It</span>
                 </a>
 
-                <!-- Mobile Toggler -->
                 <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMainContent" aria-controls="navbarMainContent" aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
                 </button>
 
                 <div class="collapse navbar-collapse" id="navbarMainContent">
-                    <!-- Browse Categories Dropdown -->
-                    <ul class="navbar-nav me-3 my-2 my-lg-0">
-                        <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle fw-semibold text-dark d-flex align-items-center gap-1" href="#" id="browseCategoriesDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                <i class="bi bi-grid-fill text-muted"></i> Categories
-                            </a>
-                            <ul class="dropdown-menu shadow-md border-0 rounded-3 mt-2" aria-labelledby="browseCategoriesDropdown">
-                                <li><a class="dropdown-item py-2" asp-controller="Listings" asp-action="Index"><i class="bi bi-collection me-2 text-teal"></i>All Categories</a></li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item py-2" asp-controller="Listings" asp-action="Index" asp-route-categoryId="1"><i class="bi bi-laptop me-2"></i>Electronics</a></li>
-                                <li><a class="dropdown-item py-2" asp-controller="Listings" asp-action="Index" asp-route-categoryId="2"><i class="bi bi-handbag me-2"></i>Fashion & Apparel</a></li>
-                                <li><a class="dropdown-item py-2" asp-controller="Listings" asp-action="Index" asp-route-categoryId="3"><i class="bi bi-house-door me-2"></i>Home & Furniture</a></li>
-                                <li><a class="dropdown-item py-2" asp-controller="Listings" asp-action="Index" asp-route-categoryId="4"><i class="bi bi-car-front me-2"></i>Vehicles & Parts</a></li>
-                                <li><a class="dropdown-item py-2" asp-controller="Listings" asp-action="Index" asp-route-categoryId="5"><i class="bi bi-book me-2"></i>Books & Hobbies</a></li>
-                                <li><a class="dropdown-item py-2" asp-controller="Listings" asp-action="Index" asp-route-categoryId="6"><i class="bi bi-controller me-2"></i>Gaming & Toys</a></li>
-                            </ul>
-                        </li>
-                    </ul>
-
-                    <!-- Keyword Search Form (GET to Listings/Index) -->
                     <form class="search-header-form mx-lg-auto my-2 my-lg-0 flex-grow-1 me-lg-3" asp-controller="Listings" asp-action="Index" method="get">
                         <i class="bi bi-search search-icon"></i>
                         <input class="form-control" type="search" name="query" placeholder="Search items for sale or swap..." aria-label="Search" value="@Context.Request.Query["query"]" />
                         <button class="btn btn-primary search-btn" type="submit">Search</button>
                     </form>
 
-                    <!-- Right Navigation: Actions & User Dropdown -->
                     <div class="d-flex align-items-center gap-2 ms-lg-2 my-2 my-lg-0">
-                        <!-- "List an item" CTA Button -->
-                        <a asp-controller="Listings" asp-action="Create" class="btn btn-accent px-3 shadow-xs">
-                            <i class="bi bi-plus-circle-fill"></i> List an item
-                        </a>
-
                         @if (User.Identity != null && User.Identity.IsAuthenticated)
                         {
-                            <!-- Favorites Link -->
                             <a asp-controller="Favorites" asp-action="Index" class="btn btn-light btn-icon text-muted" title="Saved Favorites" aria-label="Favorites">
                                 <i class="bi bi-heart fs-5"></i>
                             </a>
 
-                            <!-- Notification Bell with unread badge ViewComponent -->
                             @await Component.InvokeAsync("NotificationBell")
 
-                            <!-- User Account Dropdown -->
                             <div class="dropdown">
                                 <button class="btn btn-light dropdown-toggle d-flex align-items-center gap-2 border" type="button" id="userMenuDropdown" data-bs-toggle="dropdown" aria-expanded="false">
                                     <i class="bi bi-person-circle fs-5 text-teal"></i>
-                                    <span class="d-none d-md-inline fw-semibold">@(User.Identity.Name ?? "My Account")</span>
+                                    <span class="d-none d-md-inline fw-semibold text-truncate" style="max-width: 160px;">@displayName</span>
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-md border-0 rounded-3 mt-2" aria-labelledby="userMenuDropdown">
                                     <li class="px-3 py-2 border-bottom">
-                                        <div class="fw-bold text-dark">@(User.Identity.Name ?? "User")</div>
-                                        <div class="small text-muted">@User.Identity.Name</div>
+                                        <div class="fw-bold text-dark">@displayName</div>
+                                        <div class="small text-muted">@displayEmail</div>
                                     </li>
 
                                     @if (User.IsInRole("Admin"))
@@ -120,7 +99,6 @@
                         }
                         else
                         {
-                            <!-- Guest Links: Login & Register -->
                             <a asp-controller="Account" asp-action="Login" class="btn btn-light border">
                                 <i class="bi bi-box-arrow-in-right"></i> Log in
                             </a>
@@ -134,24 +112,20 @@
         </nav>
     </header>
 
-    <!-- Flash Messages Container -->
     <div class="container mt-3">
         @await Html.PartialAsync("_FlashMessages")
     </div>
 
-    <!-- Main Content Area -->
     <main role="main" class="pb-5">
         @RenderBody()
     </main>
 
-    <!-- Global Reusable Confirm Modal -->
     @await Html.PartialAsync("_ConfirmModal")
 
-    <!-- Footer -->
     <footer class="footer-custom">
         <div class="container">
             <div class="row g-4 mb-4">
-                <div class="col-lg-4 col-md-6">
+                <div class="col-lg-3 col-md-12">
                     <a class="navbar-brand navbar-brand-swapit mb-2 d-inline-block" asp-controller="Home" asp-action="Index">
                         <i class="bi bi-arrow-left-right text-teal" style="color: var(--primary-teal);"></i>Swap<span>It</span>
                     </a>
@@ -165,38 +139,33 @@
                     </div>
                 </div>
 
-                <div class="col-lg-2 col-md-3 col-6">
+                <div class="col-lg-3 col-md-4 col-6">
                     <h6>How it works</h6>
                     <ul>
-                        <li><a asp-controller="Home" asp-action="Index" asp-fragment="how-it-works">Sell items</a></li>
-                        <li><a asp-controller="Home" asp-action="Index" asp-fragment="how-it-works">Swap items</a></li>
-                        <li><a asp-controller="Home" asp-action="Index" asp-fragment="trust-safety">Trust & Safety</a></li>
-                        <li><a asp-controller="Home" asp-action="Index" asp-fragment="faq">Community rules</a></li>
+                        <li><a asp-controller="Home" asp-action="HowItWorks">Sell and Swap</a></li>
+                        <li><a asp-controller="Home" asp-action="TrustSafety">Trust & Safety</a></li>
+                        <li><a asp-controller="Home" asp-action="CommunityRules">Community rules</a></li>
                     </ul>
                 </div>
 
-                <div class="col-lg-2 col-md-3 col-6">
-                    <h6>Categories</h6>
-                    <ul>
-                        <li><a asp-controller="Listings" asp-action="Index" asp-route-categoryId="1">Electronics</a></li>
-                        <li><a asp-controller="Listings" asp-action="Index" asp-route-categoryId="2">Fashion</a></li>
-                        <li><a asp-controller="Listings" asp-action="Index" asp-route-categoryId="3">Home & Living</a></li>
-                        <li><a asp-controller="Listings" asp-action="Index" asp-route-categoryId="4">Vehicles</a></li>
-                        <li><a asp-controller="Listings" asp-action="Index">All Categories</a></li>
-                    </ul>
-                </div>
-
-                <div class="col-lg-2 col-md-3 col-6">
+                <div class="col-lg-3 col-md-4 col-6">
                     <h6>Quick Links</h6>
                     <ul>
                         <li><a asp-controller="Listings" asp-action="Create">List an item</a></li>
                         <li><a asp-controller="Listings" asp-action="Index">Browse marketplace</a></li>
-                        <li><a asp-controller="Account" asp-action="Login">My account</a></li>
+                        @if (User.Identity != null && User.Identity.IsAuthenticated)
+                        {
+                            <li><a asp-controller="Account" asp-action="Profile">My account</a></li>
+                        }
+                        else
+                        {
+                            <li><a asp-controller="Account" asp-action="Login" asp-route-returnUrl="/Account/Profile">My account</a></li>
+                        }
                         <li><a asp-controller="Addresses" asp-action="Index">Shipping addresses</a></li>
                     </ul>
                 </div>
 
-                <div class="col-lg-2 col-md-3 col-6">
+                <div class="col-lg-3 col-md-4 col-6">
                     <h6>Legal</h6>
                     <ul>
                         <li><a asp-controller="Home" asp-action="Privacy">Privacy Policy</a></li>
@@ -218,7 +187,6 @@
         </div>
     </footer>
 
-    <!-- Scripts -->
     <script src="~/lib/jquery/dist/jquery.min.js" nonce="@Context.Items["CspNonce"]"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" nonce="@Context.Items["CspNonce"]"></script>
     <script src="~/js/site.js" asp-append-version="true" nonce="@Context.Items["CspNonce"]"></script>

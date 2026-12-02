@@ -2,7 +2,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Hosting;
+using SwapIt.DAL.Data;
+using SwapIt.PL.Services;
 using Microsoft.Extensions.Logging;
 using SwapIt.BLL.DTOs.User;
 using SwapIt.BLL.Services.Interfaces;
@@ -20,20 +21,23 @@ namespace SwapIt.PL.Controllers
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly IUserProfileService _userProfileService;
-        private readonly IHostEnvironment _environment;
+        private readonly AppDbContext _db;
+        private readonly PasswordResetMailer _mailer;
         private readonly ILogger<AccountController> _logger;
 
         public AccountController(
             UserManager<ApplicationUser> userManager,
             SignInManager<ApplicationUser> signInManager,
             IUserProfileService userProfileService,
-            IHostEnvironment environment,
+            AppDbContext db,
+            PasswordResetMailer mailer,
             ILogger<AccountController> logger)
         {
             _userManager = userManager;
             _signInManager = signInManager;
             _userProfileService = userProfileService;
-            _environment = environment;
+            _db = db;
+            _mailer = mailer;
             _logger = logger;
         }
 
@@ -73,6 +77,7 @@ namespace SwapIt.PL.Controllers
                 CreatedAt = DateTime.UtcNow
             };
 
+            await using var transaction = await _db.Database.BeginTransactionAsync();
             var createResult = await _userManager.CreateAsync(user, model.Password);
             if (!createResult.Succeeded)
             {
@@ -88,8 +93,11 @@ namespace SwapIt.PL.Controllers
             if (!roleResult.Succeeded)
             {
                 _logger.LogError("Failed to assign role 'User' to newly registered user {UserId}", user.Id);
+                ModelState.AddModelError(string.Empty, "Registration could not be completed. Please try again.");
+                return View(model);
             }
 
+            await transaction.CommitAsync();
             _logger.LogInformation("New user registered successfully: {UserId} ({Email})", user.Id, user.Email);
 
             await _signInManager.SignInAsync(user, isPersistent: false);
@@ -154,13 +162,6 @@ namespace SwapIt.PL.Controllers
 
             if (result.Succeeded)
             {
-                if (user.IsBlocked)
-                {
-                    await _signInManager.SignOutAsync();
-                    ViewBag.IsBlocked = true;
-                    return View(model);
-                }
-
                 _logger.LogInformation("User logged in: {UserId} ({Email})", user.Id, user.Email);
 
                 // Admin accounts redirected to Admin area
@@ -269,7 +270,6 @@ namespace SwapIt.PL.Controllers
             }
 
             // Invalidate other active sessions and refresh current session
-            await _userManager.UpdateSecurityStampAsync(user);
             await _signInManager.RefreshSignInAsync(user);
 
             TempData["Success"] = "Your password has been changed successfully.";
@@ -290,20 +290,22 @@ namespace SwapIt.PL.Controllers
                 return View(model);
             }
 
-            var user = await _userManager.FindByEmailAsync(model.Email.Trim());
-            if (user != null)
+            if (!_mailer.IsConfigured)
             {
-                var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-                var resetLink = Url.Action("ResetPassword", "Account", new { token, email = user.Email }, Request.Scheme);
-
-                if (_environment.IsDevelopment())
-                {
-                    _logger.LogInformation("Password reset link generated for {Email}: {ResetLink}", user.Email, resetLink);
-                }
+                ModelState.AddModelError(string.Empty, "Password recovery is currently unavailable. Please contact support.");
+                return View(model);
             }
 
-            // Uniform message to prevent account enumeration
-            TempData["Success"] = "If your email address is registered, password reset instructions have been sent.";
+            var user = await _userManager.FindByEmailAsync(model.Email.Trim());
+            if (user?.Email != null)
+            {
+                var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+                var path = Url.Action(nameof(ResetPassword), "Account", new { token, email = user.Email });
+                if (path != null)
+                    await _mailer.SendAsync(user.Email, path);
+            }
+
+            TempData["Success"] = "If this account exists, check your inbox for password reset instructions.";
             return View(model);
         }
 
@@ -348,7 +350,6 @@ namespace SwapIt.PL.Controllers
                 return View(model);
             }
 
-            await _userManager.UpdateSecurityStampAsync(user);
             TempData["Success"] = "Password has been reset successfully. You can now log in.";
             return RedirectToAction("Login");
         }

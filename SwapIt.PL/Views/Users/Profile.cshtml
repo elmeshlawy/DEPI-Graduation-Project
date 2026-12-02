@@ -5,7 +5,6 @@
 }
 
 <div class="container py-5">
-    <!-- User Public Header Card -->
     <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5 mb-5 bg-white">
         <div class="row align-items-center g-4">
             <div class="col-12 col-md-auto text-center">
@@ -29,7 +28,6 @@
                     <span><i class="bi bi-box-seam me-1"></i>@Model.ActiveListings.Count() Active Listings</span>
                 </div>
 
-                <!-- Star Rating & Review Count -->
                 <div class="d-flex align-items-center justify-content-center justify-content-md-start gap-2">
                     @await Html.PartialAsync("_Stars", Model.Rating, new ViewDataDictionary(ViewData) { { "ReviewCount", Model.ReviewCount } })
                 </div>
@@ -37,7 +35,6 @@
         </div>
     </div>
 
-    <!-- Tabs: Active Listings & Reviews -->
     <ul class="nav nav-pills mb-4 gap-2 border-bottom pb-3" id="profileTabs" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link active px-4 py-2 rounded-3 fw-semibold" id="listings-tab" data-bs-toggle="pill" data-bs-target="#listings-pane" type="button" role="tab" aria-controls="listings-pane" aria-selected="true">
@@ -51,9 +48,7 @@
         </li>
     </ul>
 
-    <!-- Tab Panes Content -->
     <div class="tab-content" id="profileTabsContent">
-        <!-- 1. Active Listings Pane -->
         <div class="tab-pane fade show active" id="listings-pane" role="tabpanel" aria-labelledby="listings-tab" tabindex="0">
             @if (Model.ActiveListings != null && Model.ActiveListings.Any())
             {
@@ -77,7 +72,6 @@
             }
         </div>
 
-        <!-- 2. Reviews Pane -->
         <div class="tab-pane fade" id="reviews-pane" role="tabpanel" aria-labelledby="reviews-tab" tabindex="0">
             @if (Model.Reviews != null && Model.Reviews.Any())
             {

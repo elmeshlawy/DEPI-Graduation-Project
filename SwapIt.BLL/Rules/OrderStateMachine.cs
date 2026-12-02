@@ -76,7 +76,7 @@ namespace SwapIt.BLL.Rules
                 {
                     // Buyer confirms receipt in Delivered state
                     // Swap parties confirm receipt in Delivered state
-                    if (from == OrderStatus.Delivered)
+                    if (from == OrderStatus.Delivered && (type != OrderType.Sale || actorRole.Equals("Buyer", StringComparison.OrdinalIgnoreCase)))
                     {
                         allowed.Add(target);
                     }
@@ -108,6 +108,11 @@ namespace SwapIt.BLL.Rules
             }
 
             var isAdmin = actorRole.Equals("Admin", StringComparison.OrdinalIgnoreCase);
+
+            if (!isAdmin && type == OrderType.Sale &&
+                ((to == OrderStatus.Confirmed && !actorRole.Equals("Seller", StringComparison.OrdinalIgnoreCase)) ||
+                 (to == OrderStatus.Completed && !actorRole.Equals("Buyer", StringComparison.OrdinalIgnoreCase))))
+                return Result.Fail(ErrorCode.Unauthorized, "This action requires the other party to the sale.");
 
             if (to == OrderStatus.Shipped)
             {

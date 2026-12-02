@@ -9,6 +9,16 @@ namespace SwapIt.Tests.Rules
     {
         private readonly OrderStateMachine _stateMachine = new();
 
+        [Theory]
+        [InlineData(OrderStatus.Pending, OrderStatus.Confirmed, "Buyer")]
+        [InlineData(OrderStatus.Delivered, OrderStatus.Completed, "Seller")]
+        public void Sale_OnlyTheResponsiblePartyCanConfirm(OrderStatus from, OrderStatus to, string role)
+        {
+            var result = _stateMachine.ValidateTransition(OrderType.Sale, from, to, role, false, false);
+            Assert.Equal(ErrorCode.Unauthorized, result.ErrorCode);
+            Assert.DoesNotContain(to, _stateMachine.GetAllowedNext(OrderType.Sale, from, role));
+        }
+
         [Fact]
         public void Sale_ValidForwardLifecycle_Succeeds()
         {

@@ -1,7 +1,3 @@
-// ==========================================================================
-// SwapIt Listing Form Interactive Controls (listing-form.js)
-// ==========================================================================
-
 document.addEventListener('DOMContentLoaded', function () {
     const typeRadios = document.querySelectorAll('input[name="ListingType"]');
     const priceSection = document.getElementById('priceSection');
@@ -61,7 +57,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
     // In-memory array of selected File objects
-    let selectedFiles = [];
+    const selectedFiles = [];
 
     function showError(msg) {
         if (uploadErrorAlert) {
@@ -148,13 +144,19 @@ document.addEventListener('DOMContentLoaded', function () {
         imageInput.files = dataTransfer.files;
     }
 
+    function rejectSelection(message) {
+        updateFileInput();
+        showError(message);
+    }
+
     function handleFiles(files) {
         clearError();
+        if (dropZone) dropZone.classList.remove('border-danger');
         const existingCount = previewContainer ? previewContainer.querySelectorAll('.preview-card-existing').length : 0;
         const totalAfter = existingCount + selectedFiles.length + files.length;
 
         if (totalAfter > MAX_IMAGES) {
-            showError(`You can upload a maximum of ${MAX_IMAGES} photos total. Selected: ${totalAfter}`);
+            rejectSelection(`You can upload a maximum of ${MAX_IMAGES} photos total. Selected: ${totalAfter}`);
             return;
         }
 
@@ -162,18 +164,18 @@ document.addEventListener('DOMContentLoaded', function () {
             const file = files[i];
 
             if (!ALLOWED_TYPES.includes(file.type)) {
-                showError(`File "${file.name}" is not a supported format. Please upload JPG, PNG, or WebP.`);
+                rejectSelection(`File "${file.name}" is not a supported format. Please upload JPG, PNG, or WebP.`);
                 return;
             }
 
             if (file.size > MAX_SIZE_BYTES) {
-                showError(`File "${file.name}" is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Maximum size is 5 MB.`);
+                rejectSelection(`File "${file.name}" is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Maximum size is 5 MB.`);
                 return;
             }
 
-            selectedFiles.push(file);
         }
 
+        selectedFiles.push(...files);
         updateFileInput();
         renderPreviews();
     }
@@ -212,15 +214,28 @@ document.addEventListener('DOMContentLoaded', function () {
         }, false);
     }
 
+    // 4. Require at least one photo (existing or newly selected) before the form is submitted
+    const mainForm = document.getElementById('listingMainForm');
+    if (mainForm) {
+        mainForm.addEventListener('submit', function (e) {
+            const existingCount = previewContainer ? previewContainer.querySelectorAll('.preview-card-existing').length : 0;
+            if (existingCount + selectedFiles.length < 1) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                showError('Please add at least one photo of your item before publishing.');
+                if (dropZone) {
+                    dropZone.classList.add('border-danger');
+                    dropZone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }
+        }, true);
+    }
+
     // Existing images removal handler (for Edit mode)
     document.querySelectorAll('.btn-remove-existing-image').forEach(btn => {
         btn.addEventListener('click', function () {
             const parentCard = this.closest('.preview-card-existing');
             if (parentCard) {
-                const hiddenInput = parentCard.querySelector('input[type="hidden"]');
-                if (hiddenInput) {
-                    hiddenInput.value = 'deleted'; // Marker for controller
-                }
                 parentCard.remove();
                 renderPreviews();
             }

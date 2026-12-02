@@ -102,7 +102,7 @@ namespace SwapIt.BLL.Services.Implementations
 
         public async Task<Result<OrderConfirmationDto>> PlaceOrderAsync(PlaceSaleOrderDto dto, Guid buyerId, CancellationToken ct = default)
         {
-            var listing = await _uow.Listings.Query()
+            var listing = await _uow.Listings.Query(track: true)
                 .Include(l => l.ListingImages)
                 .Include(l => l.Owner)
                 .FirstOrDefaultAsync(l => l.Id == dto.ListingId && !l.IsDeleted, ct);
@@ -313,6 +313,8 @@ namespace SwapIt.BLL.Services.Implementations
             var hasReviewed = await _uow.Reviews.HasUserReviewedOrderAsync(orderId, buyerId, ct);
 
             var histories = order.OrderStatusHistories
+                .Where(h => h.Note == null || (!h.Note.StartsWith("[Admin Note]", StringComparison.Ordinal) &&
+                                               !h.Note.StartsWith("[Internal Admin Note]", StringComparison.Ordinal)))
                 .OrderBy(h => h.ChangedAt)
                 .Select(h => new OrderStatusHistoryDto
                 {
@@ -392,6 +394,8 @@ namespace SwapIt.BLL.Services.Implementations
             var netEarnings = itemPrice - commAmount;
 
             var histories = order.OrderStatusHistories
+                .Where(h => h.Note == null || (!h.Note.StartsWith("[Admin Note]", StringComparison.Ordinal) &&
+                                               !h.Note.StartsWith("[Internal Admin Note]", StringComparison.Ordinal)))
                 .OrderBy(h => h.ChangedAt)
                 .Select(h => new OrderStatusHistoryDto
                 {
@@ -560,12 +564,13 @@ namespace SwapIt.BLL.Services.Implementations
 
         public async Task<Result> BuyerReportProblemAsync(Guid orderId, Guid buyerId, string note, CancellationToken ct = default)
         {
-            if (string.IsNullOrWhiteSpace(note))
+            if (string.IsNullOrWhiteSpace(note) || note.Trim().Length > 500)
             {
-                return Result.Fail(ErrorCode.ValidationError, "Problem description cannot be empty.");
+                return Result.Fail(ErrorCode.ValidationError, "Enter a problem description of up to 500 characters.");
             }
 
-            var order = await _uow.Orders.GetBuyerOrderDetailsAsync(orderId, buyerId, ct);
+            var order = await _uow.Orders.Query(track: true).FirstOrDefaultAsync(o => o.Id == orderId &&
+                o.Type == OrderType.Sale && o.OrderParties.Any(p => p.UserId == buyerId && p.Role == PartyRole.Buyer), ct);
             if (order == null)
             {
                 return Result.Fail(ErrorCode.NotFound, "Order not found.");
@@ -580,11 +585,11 @@ namespace SwapIt.BLL.Services.Implementations
                 OrderId = order.Id,
                 FromStatus = order.Status,
                 ToStatus = order.Status,
-                Note = $"[Problem Reported by Buyer] {note.Trim()}",
+                Note = "Buyer reported a problem with the order.",
                 ChangedByUserId = buyerId,
                 ChangedAt = nowUtc
             };
-            order.OrderStatusHistories.Add(history);
+            await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
 
             await _uow.SaveChangesAsync(ct);
             return Result.Ok();

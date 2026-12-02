@@ -46,7 +46,7 @@ namespace SwapIt.BLL.Services.Implementations
             string? trackingNumber = null,
             CancellationToken ct = default)
         {
-            var order = await _uow.Orders.Query()
+            var order = await _uow.Orders.Query(track: true)
                 .Include(o => o.OrderParties)
                     .ThenInclude(p => p.User)
                 .Include(o => o.OrderItems)
@@ -65,12 +65,18 @@ namespace SwapIt.BLL.Services.Implementations
             // IDOR Protection: Non-admins and non-system calls must be a party to the order
             if (!isAdmin && !isSystem)
             {
-                var isParty = order.OrderParties.Any(p => p.UserId == actorUserId);
+                var isParty = order.OrderParties.Any(p => p.UserId == actorUserId &&
+                    (order.Type == OrderType.Sale
+                        ? p.Role.ToString().Equals(actorRole, StringComparison.OrdinalIgnoreCase)
+                        : actorRole == "SwapParty" && (p.Role == PartyRole.Owner || p.Role == PartyRole.Proposer)));
                 if (!isParty)
                 {
                     return Result.Fail(ErrorCode.NotFound, "Order not found.");
                 }
             }
+
+            if (isSystem && (order.Type != OrderType.Swap || order.Status != OrderStatus.AwaitingConfirmation))
+                return Result.Fail(ErrorCode.InvalidOperation, "The swap is no longer awaiting confirmation.");
 
             var hasEffectiveCourierInfo = !string.IsNullOrWhiteSpace(courierName ?? order.CourierName) &&
                                           !string.IsNullOrWhiteSpace(trackingNumber ?? order.TrackingNumber);
@@ -146,7 +152,7 @@ namespace SwapIt.BLL.Services.Implementations
             else if (targetStatus == OrderStatus.Cancelled)
             {
                 order.CancelReason = cancelReason ?? note;
-                order.CancelledByUserId = actorUserId;
+                order.CancelledByUserId = isSystem ? null : actorUserId;
 
                 // Refund payment if was paid
                 if (order.PaymentStatus == PaymentStatus.Paid)
@@ -157,6 +163,7 @@ namespace SwapIt.BLL.Services.Implementations
                 // Release reserved listings back to Active
                 foreach (var item in order.OrderItems)
                 {
+                    item.IsActive = false;
                     if (item.Listing != null && !item.Listing.IsDeleted && item.Listing.Status == ListingStatus.Reserved)
                     {
                         item.Listing.Status = ListingStatus.Active;
@@ -164,10 +171,7 @@ namespace SwapIt.BLL.Services.Implementations
                 }
             }
 
-            // Determine effective user for status history (satisfying foreign key constraint to AspNetUsers)
-            var effectiveUserId = (isSystem && actorUserId == Guid.Empty)
-                ? (order.OrderParties.FirstOrDefault()?.UserId ?? Guid.Empty)
-                : actorUserId;
+            Guid? effectiveUserId = isSystem ? null : actorUserId;
 
             // Record status history entry
             var history = new OrderStatusHistory
@@ -180,7 +184,7 @@ namespace SwapIt.BLL.Services.Implementations
                 ChangedByUserId = effectiveUserId,
                 ChangedAt = nowUtc
             };
-            order.OrderStatusHistories.Add(history);
+            await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
 
             // Audit log for Admin or System actions
             if (isAdmin || isSystem)
@@ -241,7 +245,7 @@ namespace SwapIt.BLL.Services.Implementations
             string? note = null,
             CancellationToken ct = default)
         {
-            var order = await _uow.Orders.Query()
+            var order = await _uow.Orders.Query(track: true)
                 .Include(o => o.OrderStatusHistories)
                 .FirstOrDefaultAsync(o => o.Id == orderId, ct);
 
@@ -270,7 +274,7 @@ namespace SwapIt.BLL.Services.Implementations
                 ChangedByUserId = adminUserId,
                 ChangedAt = nowUtc
             };
-            order.OrderStatusHistories.Add(history);
+            await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
 
             await _auditService.LogActionAsync(new CreateAuditLogDto
             {
@@ -333,7 +337,7 @@ namespace SwapIt.BLL.Services.Implementations
                 return Result.Fail(ErrorCode.ValidationError, "Tracking number is required.");
             }
 
-            var order = await _uow.Orders.Query()
+            var order = await _uow.Orders.Query(track: true)
                 .Include(o => o.OrderItems)
                 .Include(o => o.OrderStatusHistories)
                 .FirstOrDefaultAsync(o => o.Id == orderId, ct);
@@ -367,7 +371,7 @@ namespace SwapIt.BLL.Services.Implementations
                 ChangedByUserId = adminUserId,
                 ChangedAt = nowUtc
             };
-            order.OrderStatusHistories.Add(history);
+            await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
 
             await _auditService.LogActionAsync(new CreateAuditLogDto
             {
@@ -419,12 +423,12 @@ namespace SwapIt.BLL.Services.Implementations
             Guid adminUserId,
             CancellationToken ct = default)
         {
-            if (string.IsNullOrWhiteSpace(note))
+            if (string.IsNullOrWhiteSpace(note) || note.Trim().Length > 500)
             {
-                return Result.Fail(ErrorCode.ValidationError, "Note content cannot be empty.");
+                return Result.Fail(ErrorCode.ValidationError, "Enter a note of up to 500 characters.");
             }
 
-            var order = await _uow.Orders.Query()
+            var order = await _uow.Orders.Query(track: true)
                 .Include(o => o.OrderStatusHistories)
                 .FirstOrDefaultAsync(o => o.Id == orderId, ct);
 
@@ -434,20 +438,6 @@ namespace SwapIt.BLL.Services.Implementations
             }
 
             order.InternalNote = note.Trim();
-
-            var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
-
-            var history = new OrderStatusHistory
-            {
-                Id = Guid.NewGuid(),
-                OrderId = order.Id,
-                FromStatus = order.Status,
-                ToStatus = order.Status,
-                Note = $"[Admin Note] {note.Trim()}",
-                ChangedByUserId = adminUserId,
-                ChangedAt = nowUtc
-            };
-            order.OrderStatusHistories.Add(history);
 
             await _auditService.LogActionAsync(new CreateAuditLogDto
             {

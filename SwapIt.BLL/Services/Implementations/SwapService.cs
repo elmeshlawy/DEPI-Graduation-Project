@@ -39,7 +39,7 @@ namespace SwapIt.BLL.Services.Implementations
             var targetListing = await _uow.Listings.Query()
                 .Include(l => l.ListingImages)
                 .Include(l => l.Owner)
-                .Include(l => l.AcceptedCategories)
+                .Include(l => l.ListingAcceptedCategories)
                 .FirstOrDefaultAsync(l => l.Id == targetListingId && !l.IsDeleted, ct);
 
             if (targetListing == null)
@@ -56,7 +56,7 @@ namespace SwapIt.BLL.Services.Implementations
                 return Result.Fail<ProposeSwapContextDto>(ErrorCode.InvalidOperation, "This item is not available for swaps.");
             }
 
-            var targetAcceptedIds = targetListing.AcceptedCategories.Select(c => c.CategoryId).ToList();
+            var targetAcceptedIds = targetListing.ListingAcceptedCategories.Select(c => c.CategoryId).ToList();
 
             // Load proposer's active listings that can be offered
             var myListings = await _uow.Listings.Query()
@@ -121,7 +121,7 @@ namespace SwapIt.BLL.Services.Implementations
         public async Task<Result<Guid>> ProposeSwapAsync(SubmitSwapProposalDto dto, Guid proposerId, CancellationToken ct = default)
         {
             var targetListing = await _uow.Listings.Query()
-                .Include(l => l.AcceptedCategories)
+                .Include(l => l.ListingAcceptedCategories)
                 .Include(l => l.Owner)
                 .FirstOrDefaultAsync(l => l.Id == dto.TargetListingId && !l.IsDeleted, ct);
 
@@ -138,7 +138,7 @@ namespace SwapIt.BLL.Services.Implementations
                 return Result.Fail<Guid>(ErrorCode.NotFound, "Offered listing not found.");
             }
 
-            var targetAcceptedIds = targetListing.AcceptedCategories.Select(c => c.CategoryId).ToList();
+            var targetAcceptedIds = targetListing.ListingAcceptedCategories.Select(c => c.CategoryId).ToList();
             var validation = ProposalValidator.Validate(targetListing, offeredListing, proposerId, dto.CashTopUpOffered, targetAcceptedIds);
             if (!validation.IsSuccess)
             {
@@ -259,7 +259,7 @@ namespace SwapIt.BLL.Services.Implementations
 
         public async Task<Result<Guid>> AcceptProposalAsync(Guid proposalId, Guid ownerId, CancellationToken ct = default)
         {
-            var proposal = await _uow.SwapProposals.Query()
+            var proposal = await _uow.SwapProposals.Query(track: true)
                 .Include(p => p.TargetListing)
                 .Include(p => p.OfferedListing)
                 .Include(p => p.Proposer)
@@ -301,7 +301,6 @@ namespace SwapIt.BLL.Services.Implementations
             target.Status = ListingStatus.Reserved;
             offered.Status = ListingStatus.Reserved;
 
-            // Create Swap Order
             var orderId = Guid.NewGuid();
             var orderNumber = OrderNumberGenerator.Generate(_timeProvider);
 
@@ -399,7 +398,7 @@ namespace SwapIt.BLL.Services.Implementations
             order.OrderStatusHistories.Add(history);
 
             // Close other pending proposals involving either listing
-            var competingProposals = await _uow.SwapProposals.Query()
+            var competingProposals = await _uow.SwapProposals.Query(track: true)
                 .Where(p => p.Id != proposal.Id &&
                             p.Status == ProposalStatus.Pending &&
                             (p.TargetListingId == target.Id || p.TargetListingId == offered.Id ||
@@ -470,7 +469,7 @@ namespace SwapIt.BLL.Services.Implementations
 
         public async Task<Result> RejectProposalAsync(Guid proposalId, Guid ownerId, string? reason, CancellationToken ct = default)
         {
-            var proposal = await _uow.SwapProposals.Query()
+            var proposal = await _uow.SwapProposals.Query(track: true)
                 .Include(p => p.TargetListing)
                 .FirstOrDefaultAsync(p => p.Id == proposalId, ct);
 
@@ -504,13 +503,12 @@ namespace SwapIt.BLL.Services.Implementations
                 proposal.Id,
                 "SwapProposal");
 
-            await _uow.SaveChangesAsync(ct);
-            return Result.Ok();
+            return await SaveProposalResponseAsync(ct);
         }
 
         public async Task<Result> CancelProposalAsync(Guid proposalId, Guid proposerId, CancellationToken ct = default)
         {
-            var proposal = await _uow.SwapProposals.Query()
+            var proposal = await _uow.SwapProposals.Query(track: true)
                 .Include(p => p.TargetListing)
                 .FirstOrDefaultAsync(p => p.Id == proposalId, ct);
 
@@ -546,8 +544,19 @@ namespace SwapIt.BLL.Services.Implementations
                     "SwapProposal");
             }
 
-            await _uow.SaveChangesAsync(ct);
-            return Result.Ok();
+            return await SaveProposalResponseAsync(ct);
+        }
+        private async Task<Result> SaveProposalResponseAsync(CancellationToken ct)
+        {
+            try
+            {
+                await _uow.SaveChangesAsync(ct);
+                return Result.Ok();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Result.Fail(ErrorCode.Conflict, "The proposal has changed. Refresh to see its current status.");
+            }
         }
     }
 }

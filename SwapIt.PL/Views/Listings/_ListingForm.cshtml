@@ -9,21 +9,18 @@
 
     <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-3 small mb-4"></div>
 
-    <!-- 1. Basic Details Card -->
     <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
         <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
             <i class="bi bi-info-circle-fill text-teal" style="color: var(--primary-teal);"></i>
             Item Details
         </h5>
 
-        <!-- Title -->
         <div class="mb-3">
             <label asp-for="Title" class="form-label"></label>
             <input asp-for="Title" class="form-control" placeholder="e.g. iPhone 13 Pro 128GB Graphite, Sony WH-1000XM4..." />
             <span asp-validation-for="Title" class="text-danger small mt-1 d-block"></span>
         </div>
 
-        <!-- Category & Condition -->
         <div class="row g-3 mb-3">
             <div class="col-12 col-sm-6">
                 <label asp-for="CategoryId" class="form-label"></label>
@@ -53,33 +50,18 @@
             </div>
         </div>
 
-        <!-- Governorate Location -->
         <div class="mb-3">
             <label asp-for="Governorate" class="form-label"></label>
             <select asp-for="Governorate" class="form-select">
                 <option value="">Select Item Location</option>
-                <option value="Cairo">Cairo</option>
-                <option value="Giza">Giza</option>
-                <option value="Alexandria">Alexandria</option>
-                <option value="Dakahlia">Dakahlia</option>
-                <option value="Red Sea">Red Sea</option>
-                <option value="Beheira">Beheira</option>
-                <option value="Fayoum">Fayoum</option>
-                <option value="Gharbia">Gharbia</option>
-                <option value="Ismailia">Ismailia</option>
-                <option value="Menofia">Menofia</option>
-                <option value="Minya">Minya</option>
-                <option value="Qaliubiya">Qaliubiya</option>
-                <option value="Suez">Suez</option>
-                <option value="Port Said">Port Said</option>
-                <option value="Sharkia">Sharkia</option>
-                <option value="Assiut">Assiut</option>
-                <option value="Aswan">Aswan</option>
+                @foreach (var gov in EgyptGovernorates.All)
+                {
+                    <option value="@gov">@gov</option>
+                }
             </select>
             <span asp-validation-for="Governorate" class="text-danger small mt-1 d-block"></span>
         </div>
 
-        <!-- Description -->
         <div class="mb-0">
             <label asp-for="Description" class="form-label"></label>
             <textarea asp-for="Description" class="form-control" rows="5" placeholder="Describe the item's condition, age, included accessories, reason for selling/swapping, and any flaws..."></textarea>
@@ -87,7 +69,6 @@
         </div>
     </div>
 
-    <!-- 2. Deal Type Selection (Radio Cards) -->
     <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
         <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
             <i class="bi bi-tag-fill text-teal" style="color: var(--primary-teal);"></i>
@@ -98,7 +79,7 @@
             <!-- Sale Only -->
             <div class="col-12 col-md-4">
                 <input class="btn-check" type="radio" asp-for="ListingType" value="Sale" id="radioTypeSale" />
-                <label class="card h-100 p-3 text-center rounded-3 border cursor-pointer w-100" for="radioTypeSale" style="cursor: pointer;">
+                <label class="deal-type-card card h-100 p-3 text-center rounded-3 cursor-pointer w-100" for="radioTypeSale" style="cursor: pointer;">
                     <div class="rounded-circle mx-auto mb-2 d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; background-color: var(--primary-teal-tint); color: var(--primary-teal);">
                         <i class="bi bi-cash-stack fs-4"></i>
                     </div>
@@ -110,7 +91,7 @@
             <!-- Swap Only -->
             <div class="col-12 col-md-4">
                 <input class="btn-check" type="radio" asp-for="ListingType" value="Swap" id="radioTypeSwap" />
-                <label class="card h-100 p-3 text-center rounded-3 border cursor-pointer w-100" for="radioTypeSwap" style="cursor: pointer;">
+                <label class="deal-type-card card h-100 p-3 text-center rounded-3 cursor-pointer w-100" for="radioTypeSwap" style="cursor: pointer;">
                     <div class="rounded-circle mx-auto mb-2 d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; background-color: var(--accent-orange-tint); color: var(--accent-orange);">
                         <i class="bi bi-arrow-left-right fs-4"></i>
                     </div>
@@ -119,10 +100,9 @@
                 </label>
             </div>
 
-            <!-- Both Sale and Swap -->
             <div class="col-12 col-md-4">
                 <input class="btn-check" type="radio" asp-for="ListingType" value="Both" id="radioTypeBoth" />
-                <label class="card h-100 p-3 text-center rounded-3 border cursor-pointer w-100" for="radioTypeBoth" style="cursor: pointer;">
+                <label class="deal-type-card card h-100 p-3 text-center rounded-3 cursor-pointer w-100" for="radioTypeBoth" style="cursor: pointer;">
                     <div class="rounded-circle mx-auto mb-2 d-flex align-items-center justify-content-center text-white" style="width: 48px; height: 48px; background: linear-gradient(135deg, #0F766E, #F97316);">
                         <i class="bi bi-shuffle fs-4"></i>
                     </div>
@@ -132,7 +112,6 @@
             </div>
         </div>
 
-        <!-- Price Section (Shown for Sale and Both) -->
         <div id="priceSection" class="p-3 bg-light rounded-3 border mb-3">
             <label asp-for="Price" class="form-label fw-bold"></label>
             <div class="input-group" style="max-width: 300px;">
@@ -143,14 +122,12 @@
             <div class="form-text text-muted" style="font-size: 0.775rem;">Platform simulated commission will be deducted upon successful sale.</div>
         </div>
 
-        <!-- Swap Preferences Section (Shown for Swap and Both) -->
         <div id="swapSection" class="p-4 rounded-3 border" style="background: linear-gradient(135deg, #F0FDFA 0%, #FFF7ED 100%);">
             <h6 class="fw-bold mb-3 d-flex align-items-center gap-2 text-dark">
                 <i class="bi bi-sliders text-accent" style="color: var(--accent-orange);"></i>
                 Swap Preferences
             </h6>
 
-            <!-- Any Category Toggle -->
             <div class="form-check form-switch mb-3">
                 <input class="form-check-input" type="checkbox" asp-for="AcceptAnyCategory" id="acceptAnyCategoryCheck" />
                 <label class="form-check-label fw-semibold text-dark" for="acceptAnyCategoryCheck">
@@ -158,7 +135,6 @@
                 </label>
             </div>
 
-            <!-- Specific Categories (Multi-select) -->
             <div id="specificCategoriesContainer" class="mb-3">
                 <label class="form-label small fw-bold text-muted d-block">Or choose specific accepted categories:</label>
                 <div class="row row-cols-2 row-cols-sm-3 g-2">
@@ -178,14 +154,12 @@
                 </div>
             </div>
 
-            <!-- Wanted Description -->
             <div class="mb-3">
                 <label asp-for="WantedDescription" class="form-label small fw-bold text-muted"></label>
                 <textarea asp-for="WantedDescription" class="form-control form-control-sm" rows="2" placeholder="e.g. Looking for a mechanical keyboard, Nintendo Switch, or winter jacket in size L..."></textarea>
                 <span asp-validation-for="WantedDescription" class="text-danger small mt-1 d-block"></span>
             </div>
 
-            <!-- Cash Top-Up -->
             <div class="mb-0">
                 <label asp-for="CashTopUp" class="form-label small fw-bold text-muted"></label>
                 <div class="input-group" style="max-width: 300px;">
@@ -199,7 +173,6 @@
         </div>
     </div>
 
-    <!-- 3. Photo Upload Card -->
     <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
         <h5 class="fw-bold mb-1 d-flex align-items-center gap-2">
             <i class="bi bi-images text-teal" style="color: var(--primary-teal);"></i>
@@ -207,10 +180,9 @@
         </h5>
         <p class="text-muted small mb-3">Upload between 1 and 6 photos. The first image will be set as your listing's cover photo.</p>
 
-        <!-- Error alert -->
         <div id="imageUploadError" class="alert alert-danger small d-none mb-3"></div>
+        <span asp-validation-for="NewImages" class="text-danger small mb-2 d-block"></span>
 
-        <!-- Drag & Drop Zone -->
         <div id="imageDropZone" class="border border-2 border-dashed rounded-3 p-4 text-center bg-light cursor-pointer mb-3" style="cursor: pointer;">
             <i class="bi bi-cloud-arrow-up fs-1 text-teal d-block mb-2" style="color: var(--primary-teal);"></i>
             <h6 class="fw-bold mb-1">Drag and drop your photos here</h6>
@@ -221,7 +193,6 @@
             <input type="file" id="listingImageInput" name="NewImages" class="d-none" multiple accept="image/jpeg,image/png,image/webp" />
         </div>
 
-        <!-- Image Previews Container (Existing + New) -->
         <div id="imagePreviewContainer" class="row g-3">
             @if (Model.ExistingImages != null && Model.ExistingImages.Any())
             {
@@ -246,7 +217,6 @@
         </div>
     </div>
 
-    <!-- Submit Section -->
     <div class="d-flex justify-content-between align-items-center">
         <a asp-controller="Listings" asp-action="MyListings" class="btn btn-light border px-4">
             Cancel

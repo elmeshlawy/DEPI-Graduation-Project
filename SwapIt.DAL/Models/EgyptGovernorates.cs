@@ -4,8 +4,13 @@ using System.Linq;
 
 namespace SwapIt.DAL.Models
 {
+    /// <summary>
+    /// Provides the authoritative list of Egypt's 27 official governorates and validation helper.
+    /// Used by address forms, listing filters, and privacy profiles (BR-17).
+    /// </summary>
     public static class EgyptGovernorates
     {
+        /// <summary>Immutable list of all 27 standard Egyptian governorates.</summary>
         public static readonly IReadOnlyList<string> All = new List<string>
         {
             "Alexandria",
@@ -37,6 +42,9 @@ namespace SwapIt.DAL.Models
             "Suez"
         };
 
+        /// <summary>
+        /// Validates whether an input governorate string matches one of Egypt's recognized governorates.
+        /// </summary>
         public static bool IsValid(string? governorate) =>
             !string.IsNullOrWhiteSpace(governorate) &&
             All.Any(g => string.Equals(g, governorate.Trim(), StringComparison.OrdinalIgnoreCase));

@@ -9,6 +9,12 @@ using System.Threading.Tasks;
 
 namespace SwapIt.DAL.Repositories.Implementations
 {
+    /// <summary>
+    /// Implements the Unit of Work pattern using EF Core's AppDbContext.
+    /// Lazily resolves repository singletons per scope and manages explicit database transactions (BR-04, BR-07).
+    /// Ensures that multi-table business operations (e.g. reserving items, creating orders, generating notifications)
+    /// succeed completely or roll back completely without partial state corruptions.
+    /// </summary>
     public class UnitOfWork : IUnitOfWork
     {
         private readonly AppDbContext _context;
@@ -63,8 +69,10 @@ namespace SwapIt.DAL.Repositories.Implementations
             return _context.SaveChanges();
         }
 
+        /// <summary>Checks whether an active transaction is currently open on this context.</summary>
         public bool HasActiveTransaction => _transaction != null || _context.Database.CurrentTransaction != null;
 
+        /// <summary>Begins an explicit database transaction; idempotent if one is already started.</summary>
         public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
         {
             if (_transaction != null)
@@ -73,6 +81,9 @@ namespace SwapIt.DAL.Repositories.Implementations
             _transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         }
 
+        /// <summary>
+        /// Flushes pending EF changes to database, commits the active transaction, and disposes transaction handle in finally block.
+        /// </summary>
         public async Task CommitAsync(CancellationToken cancellationToken = default)
         {
             try
@@ -93,6 +104,9 @@ namespace SwapIt.DAL.Repositories.Implementations
             }
         }
 
+        /// <summary>
+        /// Rolls back the active transaction and disposes the transaction handle in finally block.
+        /// </summary>
         public async Task RollbackAsync(CancellationToken cancellationToken = default)
         {
             try
@@ -100,6 +114,7 @@ namespace SwapIt.DAL.Repositories.Implementations
                 if (_transaction != null)
                 {
                     await _transaction.RollbackAsync(cancellationToken);
+                    _context.ChangeTracker.Clear();
                 }
             }
             finally

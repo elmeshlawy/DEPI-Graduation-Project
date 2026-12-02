@@ -56,7 +56,7 @@ namespace SwapIt.BLL.Services.Implementations
                 {
                     await _uow.BeginTransactionAsync(ct);
 
-                    var proposal = await _uow.SwapProposals.Query()
+                    var proposal = await _uow.SwapProposals.Query(track: true)
                         .Include(p => p.TargetListing)
                         .FirstOrDefaultAsync(p => p.Id == proposalId, ct);
 

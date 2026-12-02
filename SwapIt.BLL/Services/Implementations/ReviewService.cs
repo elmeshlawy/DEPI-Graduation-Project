@@ -145,9 +145,9 @@ namespace SwapIt.BLL.Services.Implementations
                 NotificationType.ReviewReceived,
                 "New Review Received",
                 $"You received a {dto.Rating}-star review for order #{order.OrderNumber}.",
-                NotificationLinks.ResolveUrl(NotificationType.ReviewReceived, "Order", order.Id),
-                order.Id,
-                "Order");
+                NotificationLinks.ResolveUrl(NotificationType.ReviewReceived, "User", reviewedUser.Id),
+                reviewedUser.Id,
+                "User");
 
             await _uow.SaveChangesAsync(ct);
             return Result.Ok();

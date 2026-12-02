@@ -11,13 +11,17 @@ using System.Threading.Tasks;
 
 namespace SwapIt.DAL.Repositories.Implementations
 {
+    /// <summary>
+    /// Repository implementing barter swap proposal persistence and queries (BR-06, BR-07).
+    /// Enforces IDOR protection by distinguishing received proposals (target owner) from sent proposals (proposer).
+    /// </summary>
     public class SwapProposalRepository : GenericRepository<SwapProposal>, ISwapProposalRepository
     {
         public SwapProposalRepository(AppDbContext context) : base(context) { }
 
         public async Task<IReadOnlyList<SwapProposal>> GetReceivedProposalsAsync(Guid userId, CancellationToken ct = default)
         {
-            // IDOR Protection: Target listing owner must be current user
+            // IDOR Protection: Only return proposals where target listing is owned by current user (BR-06)
             return await _set.AsNoTracking()
                 .Where(p => p.TargetListing != null && p.TargetListing.OwnerId == userId)
                 .OrderByDescending(p => p.CreatedAt)
@@ -31,7 +35,7 @@ namespace SwapIt.DAL.Repositories.Implementations
 
         public async Task<IReadOnlyList<SwapProposal>> GetSentProposalsAsync(Guid userId, CancellationToken ct = default)
         {
-            // IDOR Protection: Proposer must be current user
+            // IDOR Protection: Only return proposals authored by current user (BR-06)
             return await _set.AsNoTracking()
                 .Where(p => p.ProposerId == userId)
                 .OrderByDescending(p => p.CreatedAt)
@@ -46,7 +50,7 @@ namespace SwapIt.DAL.Repositories.Implementations
 
         public async Task<SwapProposal?> GetByIdAndUserAsync(Guid proposalId, Guid userId, bool track = false, CancellationToken ct = default)
         {
-            // IDOR Protection: User must be either Proposer or TargetListing Owner
+            // IDOR Protection: User must be either Proposer or TargetListing Owner; prevents unauthorized snooping
             var q = track ? _set : _set.AsNoTracking();
 
             return await q.Include(p => p.TargetListing)
@@ -62,6 +66,7 @@ namespace SwapIt.DAL.Repositories.Implementations
 
         public async Task<bool> HasPendingProposalAsync(Guid targetListingId, Guid offeredListingId, CancellationToken ct = default)
         {
+            // Checks for an existing Pending proposal between this exact listing pair (BR-06)
             return await _set.AsNoTracking()
                 .AnyAsync(p => p.TargetListingId == targetListingId &&
                                p.OfferedListingId == offeredListingId &&

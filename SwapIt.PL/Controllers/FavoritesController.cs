@@ -59,7 +59,7 @@ namespace SwapIt.PL.Controllers
 
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
-                return Json(new { success = res.IsSuccess, isFavorited = res.Data });
+                return Json(new { success = res.IsSuccess, isFavorited = res.IsSuccess && res.Data, message = res.IsSuccess ? null : res.Message });
             }
 
             if (!res.IsSuccess)
@@ -67,10 +67,12 @@ namespace SwapIt.PL.Controllers
                 TempData["Error"] = res.Message;
             }
 
+            // Non-JavaScript fallback: go back to the page the heart was clicked on (Referer is an absolute URL).
             var referer = Request.Headers["Referer"].ToString();
-            if (!string.IsNullOrEmpty(referer) && Url.IsLocalUrl(referer))
+            if (Uri.TryCreate(referer, UriKind.Absolute, out var refererUri) &&
+                string.Equals(refererUri.Host, Request.Host.Host, StringComparison.OrdinalIgnoreCase))
             {
-                return Redirect(referer);
+                return LocalRedirect(refererUri.PathAndQuery);
             }
 
             return RedirectToAction("Index");

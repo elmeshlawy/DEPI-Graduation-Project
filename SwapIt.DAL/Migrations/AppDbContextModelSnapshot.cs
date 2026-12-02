@@ -291,7 +291,7 @@ namespace SwapIt.DAL.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
-                    b.Property<Guid>("AdminUserId")
+                    b.Property<Guid?>("AdminUserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -876,7 +876,7 @@ namespace SwapIt.DAL.Migrations
                     b.Property<DateTime>("ChangedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<Guid>("ChangedByUserId")
+                    b.Property<Guid?>("ChangedByUserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("FromStatus")
@@ -1027,6 +1027,7 @@ namespace SwapIt.DAL.Migrations
                         .HasColumnType("nvarchar(300)");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
@@ -1113,8 +1114,7 @@ namespace SwapIt.DAL.Migrations
                     b.HasOne("SwapIt.DAL.Models.ApplicationUser", "AdminUser")
                         .WithMany("AuditLogs")
                         .HasForeignKey("AdminUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("AdminUser");
                 });
@@ -1303,8 +1303,7 @@ namespace SwapIt.DAL.Migrations
                     b.HasOne("SwapIt.DAL.Models.ApplicationUser", "ChangedByUser")
                         .WithMany()
                         .HasForeignKey("ChangedByUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SwapIt.DAL.Models.Order", "Order")
                         .WithMany("OrderStatusHistories")

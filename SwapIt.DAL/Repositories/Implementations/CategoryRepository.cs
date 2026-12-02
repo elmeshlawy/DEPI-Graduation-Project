@@ -10,6 +10,10 @@ using System.Threading.Tasks;
 
 namespace SwapIt.DAL.Repositories.Implementations
 {
+    /// <summary>
+    /// Category repository implementation.
+    /// Manages taxonomy lookups, active category queries, and listing count aggregations.
+    /// </summary>
     public class CategoryRepository : GenericRepository<Category>, ICategoryRepository
     {
         public CategoryRepository(AppDbContext context) : base(context) { }
@@ -29,6 +33,7 @@ namespace SwapIt.DAL.Repositories.Implementations
                                        .Include(c => c.Listings)
                                        .ToListAsync(ct);
 
+            // Compute active non-deleted listing count per category for catalog navigation pills
             return categories.Select(c => (c, c.Listings.Count(l => !l.IsDeleted))).ToList();
         }
 
@@ -47,6 +52,7 @@ namespace SwapIt.DAL.Repositories.Implementations
         public async Task<bool> IsNameUniqueAsync(string name, Guid? excludeId = null, CancellationToken ct = default)
         {
             var trimmed = name.Trim();
+            // Case-insensitive uniqueness check, allowing existing category to keep its current name during edits
             return !await _set.AsNoTracking()
                               .AnyAsync(c => c.Name == trimmed && (!excludeId.HasValue || c.Id != excludeId.Value), ct);
         }

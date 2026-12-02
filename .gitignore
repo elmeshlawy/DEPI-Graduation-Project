@@ -488,3 +488,6 @@ NuGet/
 *.sqlite
 SwapIt.PL/wwwroot/uploads/*
 !SwapIt.PL/wwwroot/uploads/.gitkeep
+
+.dotnet/
+Database/*.bak

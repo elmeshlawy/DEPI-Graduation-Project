@@ -5,7 +5,6 @@
 }
 
 <div class="container-fluid py-2">
-    <!-- Header -->
     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
         <div>
             <h1 class="h3 fw-bold text-dark mb-1">Listings Moderation</h1>
@@ -13,7 +12,6 @@
         </div>
     </div>
 
-    <!-- Filter Card -->
     <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
         <div class="card-body p-3 p-md-4">
             <form method="get" asp-area="Admin" asp-controller="Listings" asp-action="Index">
@@ -64,7 +62,6 @@
         </div>
     </div>
 
-    <!-- Notice banner regarding open orders -->
     <div class="alert alert-light border small text-muted d-flex align-items-center gap-2 mb-4">
         <i class="bi bi-info-circle-fill text-teal fs-5"></i>
         <div>
@@ -73,7 +70,6 @@
         </div>
     </div>
 
-    <!-- Listings Table Card -->
     <div class="card border-0 shadow-sm rounded-3 bg-white overflow-hidden mb-4">
         <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
             <span class="fw-semibold text-dark">
@@ -222,14 +218,12 @@
         </div>
     </div>
 
-    <!-- Pagination -->
     @if (Model.Pagination != null && Model.Pagination.TotalPages > 1)
     {
         <partial name="_Pagination" model="@Model.Pagination" />
     }
 </div>
 
-<!-- Reason Modal for Deactivate / Reactivate / Remove -->
 <div class="modal fade" id="actionReasonModal" tabindex="-1" aria-labelledby="actionReasonModalLabel" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">

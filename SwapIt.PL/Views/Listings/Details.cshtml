@@ -11,7 +11,6 @@
 }
 
 <div class="container py-4">
-    <!-- Breadcrumbs -->
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb small">
             <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Home</a></li>
@@ -20,9 +19,7 @@
         </ol>
     </nav>
 
-    <!-- Main Listing Detail Row -->
     <div class="row g-4 mb-5">
-        <!-- Left: Image Gallery -->
         <div class="col-12 col-lg-7">
             <div class="card border-0 shadow-sm rounded-4 overflow-hidden position-relative">
                 <!-- Status Ribbon if not Active -->
@@ -39,7 +36,6 @@
                     <div class="status-ribbon ribbon-swapped" style="left: -2rem; top: 1.5rem; width: 10rem;">Swapped</div>
                 }
 
-                <!-- Main Gallery Image Container -->
                 <div class="gallery-main">
                     <img id="mainGalleryImage" src="@primaryImage" alt="@listing.Title" />
                 </div>
@@ -61,7 +57,6 @@
                 }
             </div>
 
-            <!-- Description Card -->
             <div class="card border-0 shadow-sm rounded-4 p-4 mt-4 bg-white">
                 <h5 class="fw-bold mb-3">Item Description</h5>
                 <div class="text-muted lh-base" style="white-space: pre-line; word-break: break-word;">
@@ -70,7 +65,6 @@
 
                 <hr class="my-4 text-muted opacity-25">
 
-                <!-- Listing Metadata Specs -->
                 <div class="row g-3 small">
                     <div class="col-6 col-sm-4">
                         <div class="text-muted">Item Condition</div>
@@ -102,10 +96,8 @@
             </div>
         </div>
 
-        <!-- Right: Actions, Price, Swap Preferences, Owner Box -->
         <div class="col-12 col-lg-5">
             <div class="d-flex flex-column gap-4">
-                <!-- Primary Header & Price Card -->
                 <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <div class="d-flex gap-2 align-items-center">
@@ -113,21 +105,28 @@
                             <span class="badge badge-condition">@listing.Condition.ToString()</span>
                         </div>
 
-                        <!-- Favorite Heart Button -->
                         @if (!isInactiveOrClosed)
                         {
-                            <form asp-controller="Favorites" asp-action="Toggle" asp-route-id="@listing.Id" method="post" class="d-inline">
-                                @Html.AntiForgeryToken()
-                                <button type="submit" class="btn btn-light btn-icon @(Model.IsFavorited ? "text-danger" : "text-muted")" title="Save to favorites">
-                                    <i class="bi @(Model.IsFavorited ? "bi-heart-fill" : "bi-heart") fs-5"></i>
-                                </button>
-                            </form>
+                            if (User.Identity != null && User.Identity.IsAuthenticated)
+                            {
+                                <form asp-controller="Favorites" asp-action="Toggle" asp-route-id="@listing.Id" method="post" class="d-inline" data-favorite-form>
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-light btn-icon favorite-toggle no-loading@(Model.IsFavorited ? " active" : "")" title="@(Model.IsFavorited ? "Remove from favorites" : "Save to favorites")" aria-label="Favorite">
+                                        <i class="bi @(Model.IsFavorited ? "bi-heart-fill" : "bi-heart") fs-5"></i>
+                                    </button>
+                                </form>
+                            }
+                            else
+                            {
+                                <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@(Context.Request.Path + Context.Request.QueryString)" class="btn btn-light btn-icon favorite-toggle" title="Log in to save favorites" aria-label="Favorite">
+                                    <i class="bi bi-heart fs-5"></i>
+                                </a>
+                            }
                         }
                     </div>
 
                     <h1 class="h3 fw-bold text-dark mb-2">@listing.Title</h1>
 
-                    <!-- Price Display -->
                     <div class="mb-4">
                         @if (listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Swap)
                         {
@@ -152,18 +151,15 @@
                         }
                     </div>
 
-                    <!-- Action Buttons by State -->
                     <div class="d-grid gap-2">
                         @if (isInactiveOrClosed)
                         {
-                            <!-- Item is not active (Reserved/Sold/Swapped) -->
                             <div class="alert alert-secondary text-center small mb-0 rounded-3">
                                 <i class="bi bi-info-circle me-1"></i>This listing is currently <strong>@listing.Status.ToString()</strong> and is not accepting offers.
                             </div>
                         }
                         else if (Model.IsOwner)
                         {
-                            <!-- Owner View: Edit or Deactivate -->
                             <a asp-controller="Listings" asp-action="Edit" asp-route-id="@listing.Id" class="btn btn-primary py-2 fw-semibold">
                                 <i class="bi bi-pencil-square me-1"></i> Edit My Listing
                             </a>
@@ -180,14 +176,12 @@
                         }
                         else if (User.Identity == null || !User.Identity.IsAuthenticated)
                         {
-                            <!-- Guest View -->
                             <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Context.Request.Path" class="btn btn-accent py-2 fw-semibold shadow-xs">
                                 <i class="bi bi-box-arrow-in-right me-1"></i> Log in to Buy or Propose Swap
                             </a>
                         }
                         else
                         {
-                            <!-- Logged In Non-Owner View -->
                             @if (listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Sale || listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Both)
                             {
                                 <a asp-controller="Orders" asp-action="Checkout" asp-route-listingId="@listing.Id" class="btn btn-accent py-2 fw-semibold shadow-xs fs-6">
@@ -197,7 +191,7 @@
 
                             @if (listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Swap || listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Both)
                             {
-                                <a asp-controller="SwapProposals" asp-action="Create" asp-route-targetListingId="@listing.Id" class="btn btn-outline-accent py-2 fw-semibold fs-6">
+                                <a asp-controller="Swaps" asp-action="Propose" asp-route-targetListingId="@listing.Id" class="btn btn-outline-accent py-2 fw-semibold fs-6">
                                     <i class="bi bi-arrow-left-right me-1"></i> Propose a Swap
                                 </a>
                             }
@@ -214,7 +208,6 @@
                             <h5 class="fw-bold mb-0">Seller's Swap Preferences</h5>
                         </div>
 
-                        <!-- Accepted Categories -->
                         <div class="mb-3">
                             <span class="small fw-bold text-muted d-block mb-1">Accepted Categories:</span>
                             @if (listing.AcceptAnyCategory)
@@ -229,7 +222,7 @@
                                     @foreach (var accepted in listing.ListingAcceptedCategories)
                                     {
                                         <span class="badge bg-white text-dark border">
-                                            #Cat-@accepted.CategoryId
+                                            @(string.IsNullOrWhiteSpace(accepted.Category?.Name) ? "Category" : accepted.Category.Name)
                                         </span>
                                     }
                                 </div>
@@ -240,7 +233,6 @@
                             }
                         </div>
 
-                        <!-- Wanted Description -->
                         @if (!string.IsNullOrWhiteSpace(listing.WantedDescription))
                         {
                             <div class="mb-3">
@@ -251,7 +243,6 @@
                             </div>
                         }
 
-                        <!-- Cash Top-Up -->
                         <div class="small">
                             <span class="fw-bold text-muted">Cash Top-Up: </span>
                             @if (listing.CashTopUp > 0)
@@ -301,7 +292,6 @@
                     </a>
                 </div>
 
-                <!-- Safe Trading Notice -->
                 <div class="p-3 bg-light rounded-3 border small text-muted">
                     <i class="bi bi-shield-check text-teal me-1" style="color: var(--primary-teal);"></i>
                     <strong>SwapIt Safety Guarantee:</strong> Always negotiate and confirm deals within the platform to benefit from our simulated escrow protection.
@@ -310,7 +300,6 @@
         </div>
     </div>
 
-    <!-- Similar Listings Section (Max 4) -->
     @if (Model.SimilarListings != null && Model.SimilarListings.Any())
     {
         <section class="border-top pt-5">

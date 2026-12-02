@@ -4,7 +4,6 @@
 }
 
 <div class="container py-4">
-    <!-- Breadcrumbs -->
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb">
             <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-teal text-decoration-none">Home</a></li>
@@ -22,7 +21,6 @@
                 <p class="text-muted">Help us keep SwapIt a secure, fair, and trustworthy marketplace. All reports are confidential.</p>
             </div>
 
-            <!-- Target Summary Card -->
             <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
                 <div class="card-body p-3 p-md-4">
                     <div class="d-flex align-items-center gap-3">
@@ -39,7 +37,6 @@
                 </div>
             </div>
 
-            <!-- Report Form Card -->
             <div class="card border-0 shadow-sm rounded-3 bg-white">
                 <div class="card-body p-4 p-md-5">
                     <form asp-controller="Reports" asp-action="Create" method="post" id="reportForm">
@@ -48,7 +45,6 @@
                         <input type="hidden" asp-for="TargetId" />
                         <input type="hidden" asp-for="TargetTitleOrName" />
 
-                        <!-- Reason Dropdown -->
                         <div class="mb-4">
                             <label asp-for="Reason" class="form-label fw-semibold text-dark"></label>
                             <select asp-for="Reason" class="form-select form-select-lg fs-6">
@@ -84,7 +80,6 @@
                             <span asp-validation-for="Reason" class="text-danger small"></span>
                         </div>
 
-                        <!-- Description Details -->
                         <div class="mb-4">
                             <label asp-for="Description" class="form-label fw-semibold text-dark"></label>
                             <textarea asp-for="Description" 
@@ -98,7 +93,6 @@
                             </div>
                         </div>
 
-                        <!-- Confidentiality Notice -->
                         <div class="alert alert-light border small text-muted d-flex align-items-start gap-2 mb-4">
                             <i class="bi bi-shield-lock-fill text-teal fs-5 flex-shrink-0 mt-1"></i>
                             <div>
@@ -106,7 +100,6 @@
                             </div>
                         </div>
 
-                        <!-- Buttons -->
                         <div class="d-grid gap-2">
                             <button type="submit" class="btn btn-danger btn-lg shadow-xs">
                                 <i class="bi bi-flag-fill me-2"></i> Submit Confidential Report

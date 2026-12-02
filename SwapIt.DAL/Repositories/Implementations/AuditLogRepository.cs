@@ -10,6 +10,10 @@ using System.Threading.Tasks;
 
 namespace SwapIt.DAL.Repositories.Implementations
 {
+    /// <summary>
+    /// Audit log repository providing paginated filtering over administrative actions (BR-12, BR-16).
+    /// Supports keyword search across actions, entities, justifications, and administrator names.
+    /// </summary>
     public class AuditLogRepository : GenericRepository<AuditLog>, IAuditLogRepository
     {
         public AuditLogRepository(AppDbContext context) : base(context) { }
@@ -26,6 +30,7 @@ namespace SwapIt.DAL.Repositories.Implementations
         {
             var q = _set.AsNoTracking();
 
+            // Broad search matching against action name, entity type, target ID, reason, or admin full name
             if (!string.IsNullOrWhiteSpace(search))
             {
                 var term = search.Trim();
@@ -51,6 +56,7 @@ namespace SwapIt.DAL.Repositories.Implementations
                 q = q.Where(l => l.CreatedAt >= fromDate.Value);
             }
 
+            // Inclusive date range: advance to next midnight to include all records on toDate
             if (toDate.HasValue)
             {
                 var nextDay = toDate.Value.Date.AddDays(1);

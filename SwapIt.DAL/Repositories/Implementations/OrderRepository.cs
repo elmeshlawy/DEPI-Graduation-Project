@@ -11,6 +11,10 @@ using System.Threading.Tasks;
 
 namespace SwapIt.DAL.Repositories.Implementations
 {
+    /// <summary>
+    /// Order repository implementation managing order queries, IDOR protections, and fulfillment tracking (BR-02, BR-04, BR-08, BR-09, BR-11).
+    /// Segregates buyer and seller order projections to enforce privacy and confidentiality (e.g. commission hiding, BR-09).
+    /// </summary>
     public class OrderRepository : GenericRepository<Order>, IOrderRepository
     {
         public OrderRepository(AppDbContext context) : base(context) { }
@@ -29,7 +33,7 @@ namespace SwapIt.DAL.Repositories.Implementations
 
         public async Task<Order?> GetBuyerOrderDetailsAsync(Guid orderId, Guid buyerId, CancellationToken ct = default)
         {
-            // IDOR Protection: Must be a Buyer in OrderParties
+            // IDOR Protection: Query restricted to orders where requesting user is the Buyer (or swap participant)
             return await _set.AsNoTracking()
                 .Where(o => o.Id == orderId && o.OrderParties.Any(p => p.UserId == buyerId && (p.Role == PartyRole.Buyer || p.Role == PartyRole.Owner || p.Role == PartyRole.Proposer)))
                 .Include(o => o.OrderItems)
@@ -44,7 +48,7 @@ namespace SwapIt.DAL.Repositories.Implementations
 
         public async Task<Order?> GetSellerOrderDetailsAsync(Guid orderId, Guid sellerId, CancellationToken ct = default)
         {
-            // IDOR Protection: Must be Seller in OrderParties
+            // IDOR Protection: Query restricted to orders where requesting user is the Seller
             return await _set.AsNoTracking()
                 .Where(o => o.Id == orderId && o.OrderParties.Any(p => p.UserId == sellerId && p.Role == PartyRole.Seller))
                 .Include(o => o.OrderItems)
@@ -58,7 +62,7 @@ namespace SwapIt.DAL.Repositories.Implementations
 
         public async Task<Order?> GetUserOrderForActionAsync(Guid orderId, Guid userId, bool track = true, CancellationToken ct = default)
         {
-            // IDOR Protection: User must be a party on the order
+            // IDOR Protection: Mutation allowed only if user is an involved party on the order
             var q = track ? _set : _set.AsNoTracking();
 
             return await q.Include(o => o.OrderParties)

@@ -20,11 +20,8 @@ namespace SwapIt.PL.Controllers
         private readonly IListingService _listingService;
         private readonly ICategoryService _categoryService;
 
-        private static readonly List<string> EgyptianGovernorates = new()
-        {
-            "Cairo", "Giza", "Alexandria", "Dakahlia", "Red Sea", "Sharkia",
-            "Gharbia", "Qalyubia", "Asyut", "Suez", "Port Said", "Aswan", "Luxor"
-        };
+        // Official list of all 27 governorates (same list the BLL validates against).
+        private static readonly List<string> EgyptianGovernorates = SwapIt.DAL.Models.EgyptGovernorates.All.ToList();
 
         public ListingsController(IListingService listingService, ICategoryService categoryService)
         {
@@ -131,6 +128,11 @@ namespace SwapIt.PL.Controllers
         [RequestFormLimits(MultipartBodyLengthLimit = 35 * 1024 * 1024)]
         public async Task<IActionResult> Create(ListingFormViewModel model, CancellationToken ct)
         {
+            if (model.NewImages == null || model.NewImages.Count == 0)
+            {
+                ModelState.AddModelError(nameof(model.NewImages), "Please add at least one photo of your item before publishing.");
+            }
+
             if (!ModelState.IsValid)
             {
                 await PopulateFormOptionsAsync(model, ct);
@@ -229,8 +231,7 @@ namespace SwapIt.PL.Controllers
         {
             if (!ModelState.IsValid)
             {
-                await PopulateFormOptionsAsync(model, ct);
-                return View(model);
+                return await RedisplayEditAsync(id, model, ct);
             }
 
             var fileDtos = model.NewImages.ToDtoList();
@@ -248,7 +249,7 @@ namespace SwapIt.PL.Controllers
                 AcceptedCategoryIds = model.AcceptAnyCategory ? new List<Guid>() : (model.AcceptedCategoryIds ?? new List<Guid>()),
                 WantedDescription = model.ListingType == ListingType.Sale ? null : model.WantedDescription?.Trim(),
                 CashTopUp = model.ListingType == ListingType.Sale ? 0m : model.CashTopUp,
-                KeepImageIds = model.ExistingImages?.Select(i => i.Id).ToList() ?? new List<Guid>(),
+                KeepImageIds = model.ExistingImageIds,
                 NewImages = fileDtos
             };
 
@@ -256,12 +257,29 @@ namespace SwapIt.PL.Controllers
             if (!res.IsSuccess)
             {
                 AddErrors(res);
-                await PopulateFormOptionsAsync(model, ct);
-                return View(model);
+                return await RedisplayEditAsync(id, model, ct);
             }
 
             TempData["Success"] = "Listing updated successfully.";
             return RedirectToAction("Details", new { id });
+        }
+
+        private async Task<IActionResult> RedisplayEditAsync(Guid id, ListingFormViewModel model, CancellationToken ct)
+        {
+            var res = await _listingService.GetDetailsAsync(id, CurrentUserId, ct);
+            if (res.Data == null || !res.Data.IsOwner)
+                return NotFound();
+
+            model.Id = id;
+            model.ExistingImages = res.Data.Images.Where(img => model.ExistingImageIds.Contains(img.Id)).Select(img => new ListingImageItemViewModel
+                {
+                    Id = img.Id,
+                    ImagePath = img.ImagePath,
+                    IsCover = img.IsCover,
+                    SortOrder = img.SortOrder
+                }).ToList();
+            await PopulateFormOptionsAsync(model, ct);
+            return View("Edit", model);
         }
 
         [Authorize(Roles = "User")]

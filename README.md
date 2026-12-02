@@ -234,7 +234,7 @@ Open the HTTPS address printed in the console. On first start the app creates th
 - **Admin area:** `/Admin` (log in with the account you configured in `Seed:AdminEmail`)
 - **Users:** register from the site. New accounts always get the User role.
 
-> In Development, the password-reset link is written to the application log instead of being emailed.
+> Configure password recovery using the SMTP settings below.
 
 ### Background service
 
@@ -285,7 +285,7 @@ This is an MVP / prototype. The following are **simulated or out of scope**:
 
 - **Payments are simulated:** a payment method is selected and a payment status is tracked, with no real gateway
 - **No real courier integration:** the Admin enters the courier name and tracking number manually
-- **No real email:** notifications are in-app, and the reset-password link is logged in Development
+- Marketplace notifications are delivered in-app. Password recovery uses configured SMTP.
 - No live chat, no mobile app, no production deployment
 
 The design leaves room to add all of these.
@@ -305,3 +305,10 @@ The design leaves room to add all of these.
 ## License
 
 This project was built for educational purposes as part of the DEPI graduation project.
+
+
+### Identity and password recovery
+
+For a new administrator, set `Seed:AdminEmail` and `Seed:AdminPassword` through user secrets (development) or deployment secrets before startup. Existing non-admin accounts are never promoted by the seeder. Demo users require both `Seed:DemoData=true` and `Seed:DemoUserPassword`.
+
+Password recovery uses a TLS-enabled SMTP server. Configure `PasswordResetMail:PublicOrigin` with the site's public HTTPS origin and set `PasswordResetMail:Host` and `PasswordResetMail:From`. Port defaults to 587. Set `PasswordResetMail:Username` and `PasswordResetMail:Password` if required by the relay. Keep credentials in user secrets or deployment secrets. Environment variables use double underscores in place of colons.

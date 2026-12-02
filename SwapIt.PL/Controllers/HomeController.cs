@@ -83,6 +83,21 @@ namespace SwapIt.PL.Controllers
             return View();
         }
 
+        public IActionResult HowItWorks()
+        {
+            return View();
+        }
+
+        public IActionResult TrustSafety()
+        {
+            return View();
+        }
+
+        public IActionResult CommunityRules()
+        {
+            return View();
+        }
+
         public IActionResult StatusCodeHandler(int code)
         {
             switch (code)

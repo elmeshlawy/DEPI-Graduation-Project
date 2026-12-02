@@ -5,21 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - SwapIt Admin Portal</title>
 
-    <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <!-- Bootstrap 5 CSS -->
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <!-- Bootstrap Icons CDN -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <!-- SwapIt Custom Theme -->
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body class="bg-light">
     <div class="admin-wrapper">
-        <!-- Fixed Left Sidebar -->
         <aside class="admin-sidebar shadow">
             <div class="sidebar-brand">
                 <i class="bi bi-shield-lock-fill text-warning fs-4"></i>
@@ -84,15 +79,12 @@
             </div>
         </aside>
 
-        <!-- Main Content Area -->
         <div class="admin-content-wrapper">
-            <!-- Topbar -->
             <header class="admin-topbar sticky-top shadow-xs">
                 <div class="d-flex align-items-center gap-3">
                     <button class="btn btn-light d-lg-none" id="adminSidebarToggle" type="button" aria-label="Toggle navigation">
                         <i class="bi bi-list fs-4"></i>
                     </button>
-                    <!-- Breadcrumbs -->
                     <nav aria-label="breadcrumb">
                         <ol class="breadcrumb mb-0 small">
                             <li class="breadcrumb-item"><a asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Admin</a></li>
@@ -126,7 +118,6 @@
                 </div>
             </header>
 
-            <!-- Admin Body & Flash Messages -->
             <main class="admin-body">
                 @await Html.PartialAsync("_FlashMessages")
                 @RenderBody()
@@ -134,10 +125,8 @@
         </div>
     </div>
 
-    <!-- Global Reusable Confirm Modal -->
     @await Html.PartialAsync("_ConfirmModal")
 
-    <!-- Scripts -->
     <script src="~/lib/jquery/dist/jquery.min.js" nonce="@Context.Items["CspNonce"]"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" nonce="@Context.Items["CspNonce"]"></script>
     <script src="~/js/site.js" asp-append-version="true" nonce="@Context.Items["CspNonce"]"></script>

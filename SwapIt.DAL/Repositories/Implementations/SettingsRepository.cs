@@ -8,6 +8,10 @@ using System.Threading.Tasks;
 
 namespace SwapIt.DAL.Repositories.Implementations
 {
+    /// <summary>
+    /// Settings repository implementation managing the singleton system FeeSettings (BR-08).
+    /// Always addresses record Id = 1 and provides hardcoded fallback defaults if unseeded.
+    /// </summary>
     public class SettingsRepository : GenericRepository<FeeSettings>, ISettingsRepository
     {
         public SettingsRepository(AppDbContext context) : base(context) { }
@@ -20,7 +24,7 @@ namespace SwapIt.DAL.Repositories.Implementations
 
             if (settings == null)
             {
-                // Fallback default
+                // Fallback default fees (30 EGP swap fee, 5% commission, 50 EGP shipping)
                 return new FeeSettings
                 {
                     Id = 1,

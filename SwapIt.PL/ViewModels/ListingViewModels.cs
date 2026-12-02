@@ -105,6 +105,8 @@ namespace SwapIt.PL.ViewModels
         [Display(Name = "Cash Top-Up (EGP)")]
         public decimal CashTopUp { get; set; } = 0;
 
+        public List<Guid> ExistingImageIds { get; set; } = new();
+
         public List<ListingImageItemViewModel> ExistingImages { get; set; } = new List<ListingImageItemViewModel>();
 
         [Display(Name = "Upload Photos (1 to 6 images)")]

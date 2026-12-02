@@ -5,7 +5,6 @@
 }
 
 <div class="container-fluid py-2">
-    <!-- Header -->
     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
         <div>
             <h1 class="h3 fw-bold text-dark mb-1">Audit Trail & Security Logs</h1>
@@ -18,12 +17,10 @@
         </div>
     </div>
 
-    <!-- Filter Card -->
     <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
         <div class="card-body p-3 p-md-4">
             <form method="get" asp-area="Admin" asp-controller="AuditLog" asp-action="Index">
                 <div class="row g-3 align-items-end">
-                    <!-- Search -->
                     <div class="col-md-3">
                         <label asp-for="Filter.Search" class="form-label small fw-semibold text-muted">Keyword Search</label>
                         <div class="input-group input-group-sm">
@@ -32,7 +29,6 @@
                         </div>
                     </div>
 
-                    <!-- Entity Type -->
                     <div class="col-sm-6 col-md-2">
                         <label asp-for="Filter.EntityType" class="form-label small fw-semibold text-muted">Entity Type</label>
                         <select asp-for="Filter.EntityType" class="form-select form-select-sm">
@@ -44,7 +40,6 @@
                         </select>
                     </div>
 
-                    <!-- Action -->
                     <div class="col-sm-6 col-md-2">
                         <label asp-for="Filter.Action" class="form-label small fw-semibold text-muted">Action</label>
                         <select asp-for="Filter.Action" class="form-select form-select-sm">
@@ -56,7 +51,6 @@
                         </select>
                     </div>
 
-                    <!-- Date Range -->
                     <div class="col-sm-6 col-md-3">
                         <label class="form-label small fw-semibold text-muted">Date Range</label>
                         <div class="input-group input-group-sm">
@@ -66,7 +60,6 @@
                         </div>
                     </div>
 
-                    <!-- Submit / Reset -->
                     <div class="col-sm-6 col-md-2 d-flex gap-2">
                         <button type="submit" class="btn btn-teal btn-sm shadow-xs flex-grow-1">
                             <i class="bi bi-funnel me-1"></i> Filter
@@ -80,7 +73,6 @@
         </div>
     </div>
 
-    <!-- Audit Log Table Card -->
     <div class="card border-0 shadow-sm rounded-3 bg-white overflow-hidden mb-4">
         <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
             <span class="fw-semibold text-dark">Audit Entries (@Model.Logs.Count())</span>
@@ -170,7 +162,6 @@
         </div>
     </div>
 
-    <!-- Pagination -->
     @if (Model.Pagination != null && Model.Pagination.TotalPages > 1)
     {
         <partial name="_Pagination" model="@Model.Pagination" />
