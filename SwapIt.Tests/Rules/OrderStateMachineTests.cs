@@ -124,5 +124,18 @@ namespace SwapIt.Tests.Rules
             Assert.False(result.IsSuccess);
             Assert.Equal(ErrorCode.InvalidOperation, result.ErrorCode);
         }
+
+        [Theory]
+        [InlineData(OrderType.Sale, OrderStatus.Delivered, OrderStatus.Completed)]
+        [InlineData(OrderType.Swap, OrderStatus.Delivered, OrderStatus.Completed)]
+        [InlineData(OrderType.Sale, OrderStatus.Pending, OrderStatus.Confirmed)]
+        [InlineData(OrderType.Swap, OrderStatus.AwaitingConfirmation, OrderStatus.Confirmed)]
+        public void Admin_CannotManuallyCompleteOrConfirmOrders(OrderType type, OrderStatus from, OrderStatus to)
+        {
+            var validation = _stateMachine.ValidateTransition(type, from, to, "Admin", true, true);
+            Assert.False(validation.IsSuccess);
+            Assert.Equal(ErrorCode.Unauthorized, validation.ErrorCode);
+            Assert.DoesNotContain(to, _stateMachine.GetAllowedNext(type, from, "Admin"));
+        }
     }
 }

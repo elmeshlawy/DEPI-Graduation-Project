@@ -46,6 +46,86 @@ document.addEventListener('DOMContentLoaded', function () {
         updateCategoryCheckboxes();
     }
 
+    // 2b. Swap Price Difference Options, Help Popover & Live Preview
+    if (window.bootstrap && typeof window.bootstrap.Popover === 'function') {
+        document.querySelectorAll('[data-bs-toggle="popover"]').forEach(function (el) {
+            new window.bootstrap.Popover(el);
+        });
+    }
+
+    const priceDiffRadios = document.querySelectorAll('input[name="PriceDifferenceDirection"]');
+    const priceDiffAmountGroup = document.getElementById('priceDiffAmountGroup');
+    const cashTopUpAmountInput = document.getElementById('cashTopUpAmountInput');
+    const priceDifferencePreviewText = document.getElementById('priceDifferencePreviewText');
+
+    function formatEgpAmount(num) {
+        return 'EGP ' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function updatePriceDifferenceUi(fromUserClick) {
+        const selected = document.querySelector('input[name="PriceDifferenceDirection"]:checked');
+        if (!selected) return;
+
+        const dir = selected.value;
+        const isNone = dir === 'None' || dir === '0';
+        const isOwnerPays = dir === 'OwnerPays' || dir === '1';
+
+        document.querySelectorAll('.price-diff-option-card').forEach(function (card) {
+            card.classList.remove('border-teal', 'bg-teal-subtle', 'shadow-xs');
+        });
+        const activeCard = selected.closest('.col-12')?.querySelector('.price-diff-option-card');
+        if (activeCard) {
+            activeCard.classList.add('border-teal', 'bg-teal-subtle', 'shadow-xs');
+        }
+
+        if (priceDiffAmountGroup) {
+            priceDiffAmountGroup.style.display = isNone ? 'none' : 'block';
+        }
+
+        if (cashTopUpAmountInput) {
+            if (isNone) {
+                cashTopUpAmountInput.value = '0';
+                cashTopUpAmountInput.removeAttribute('min');
+            } else {
+                cashTopUpAmountInput.setAttribute('min', '0.01');
+                if (fromUserClick && (cashTopUpAmountInput.value === '0' || cashTopUpAmountInput.value === '0.00')) {
+                    cashTopUpAmountInput.value = '';
+                }
+            }
+        }
+
+        if (priceDifferencePreviewText) {
+            const rawVal = cashTopUpAmountInput ? parseFloat(cashTopUpAmountInput.value) : 0;
+            const amount = !isNaN(rawVal) && rawVal > 0 ? rawVal : 0;
+
+            if (isNone) {
+                priceDifferencePreviewText.textContent = 'Preview: Even swap — neither party pays a price difference (EGP 0.00). Each party still pays the swap fee separately.';
+            } else if (isOwnerPays) {
+                priceDifferencePreviewText.textContent = amount > 0
+                    ? `Preview: You (listing owner) will pay ${formatEgpAmount(amount)} to the proposer at swap confirmation, and it will be credited to the proposer when the swap completes.`
+                    : 'Preview: Enter a positive amount (greater than EGP 0) that you (listing owner) will pay to the proposer.';
+            } else {
+                priceDifferencePreviewText.textContent = amount > 0
+                    ? `Preview: The proposer will pay ${formatEgpAmount(amount)} to you (listing owner) at swap confirmation, and it will be credited to your wallet when the swap completes.`
+                    : 'Preview: Enter a positive amount (greater than EGP 0) that you (listing owner) want to receive from the proposer.';
+            }
+        }
+    }
+
+    if (priceDiffRadios.length > 0) {
+        priceDiffRadios.forEach(function (radio) {
+            radio.addEventListener('change', function () {
+                updatePriceDifferenceUi(true);
+            });
+        });
+        if (cashTopUpAmountInput) {
+            cashTopUpAmountInput.addEventListener('input', function () {
+                updatePriceDifferenceUi(false);
+            });
+        }
+        updatePriceDifferenceUi(false);
+    }
+
     // 3. Multi-Image Live Uploader with Client-Side Validation
     const imageInput = document.getElementById('listingImageInput');
     const dropZone = document.getElementById('imageDropZone');

@@ -1,0 +1,170 @@
+@model SwapIt.PL.ViewModels.WalletIndexViewModel
+@using SwapIt.DAL.Models.Enums
+@{
+    ViewData["Title"] = "My Wallet";
+}
+
+<div class="container py-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">My Wallet</h2>
+            <p class="text-muted small mb-0">Manage your SwapIt funds, simulated card top-ups, withdrawals, and transaction history.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-controller="Wallet" asp-action="TopUp" class="btn btn-accent px-4 shadow-xs">
+                <i class="bi bi-plus-circle me-1"></i> Top Up from Card
+            </a>
+            <a asp-controller="Wallet" asp-action="Withdraw" class="btn btn-outline-primary px-4">
+                <i class="bi bi-arrow-up-right-circle me-1"></i> Withdraw to Card
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-12 col-md-5 col-lg-4">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white h-100">
+                <div class="d-flex align-items-center gap-2 text-muted small fw-semibold text-uppercase mb-2">
+                    <i class="bi bi-wallet2 text-teal fs-5" style="color: var(--primary-teal);"></i>
+                    Available Balance
+                </div>
+                <div class="display-6 fw-extrabold text-teal mb-2" style="color: var(--primary-teal);">
+                    EGP @Model.AvailableBalance.ToString("N2")
+                </div>
+                <p class="text-muted small mb-0">
+                    Available for instant purchases on SwapIt or withdrawal to a simulated test card.
+                </p>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-7 col-lg-8">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-light h-100 d-flex justify-content-center">
+                <h6 class="fw-bold text-dark mb-2"><i class="bi bi-shield-check text-success me-1"></i>How Your Wallet Works</h6>
+                <ul class="small text-muted mb-0 ps-3">
+                    <li><strong>Purchases:</strong> Sales are funded directly from your wallet balance at checkout.</li>
+                    <li><strong>Sale Proceeds:</strong> Sellers receive item price minus platform commission only after the buyer confirms receipt (Completed).</li>
+                    <li><strong>Refunds:</strong> If a wallet-funded sale is cancelled before completion, the full amount debited (including shipping) is returned to your wallet.</li>
+                    <li><strong>Simulated Cards:</strong> Top-ups and withdrawals use clearly labeled test cards without collecting real card numbers or CVVs.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0">Transaction History</h5>
+            <span class="badge bg-light text-muted border">@Model.Transactions.Count entry(s)</span>
+        </div>
+
+        @if (!Model.Transactions.Any())
+        {
+            <div class="p-5 text-center">
+                <div class="display-6 text-muted mb-3"><i class="bi bi-receipt"></i></div>
+                <h5 class="fw-bold text-dark">No wallet transactions yet</h5>
+                <p class="text-muted small mb-3">Top up your wallet using a test card or complete a sale to see transactions here.</p>
+                <a asp-controller="Wallet" asp-action="TopUp" class="btn btn-accent btn-sm px-4">
+                    <i class="bi bi-plus-circle me-1"></i> Top Up from Card
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light text-muted small text-uppercase">
+                        <tr>
+                            <th class="ps-4">Date</th>
+                            <th>Type</th>
+                            <th>Reference</th>
+                            <th>Order / Card</th>
+                            <th>Status</th>
+                            <th class="text-end">Amount</th>
+                            <th class="text-end pe-4">Balance After</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var tx in Model.Transactions)
+                        {
+                            var typeLabel = tx.Type switch
+                            {
+                                WalletTransactionType.TopUp => "Card Top-Up",
+                                WalletTransactionType.Withdrawal => "Card Withdrawal",
+                                WalletTransactionType.PurchasePayment when tx.OrderType == OrderType.Swap => "Swap Fee / Price Difference",
+                                WalletTransactionType.PurchasePayment => "Purchase Payment",
+                                WalletTransactionType.SaleProceeds when tx.OrderType == OrderType.Swap => "Swap Price Difference",
+                                WalletTransactionType.SaleProceeds => "Sale Proceeds",
+                                WalletTransactionType.Refund when tx.OrderType == OrderType.Swap => "Swap Refund",
+                                WalletTransactionType.Refund => "Order Refund",
+                                _ => tx.Type.ToString()
+                            };
+
+                            var statusBadgeClass = tx.Status switch
+                            {
+                                WalletTransactionStatus.Succeeded => "bg-success-subtle text-success border border-success-subtle",
+                                WalletTransactionStatus.Declined => "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
+                                WalletTransactionStatus.Failed => "bg-danger-subtle text-danger border border-danger-subtle",
+                                _ => "bg-secondary-subtle text-secondary border"
+                            };
+
+                            <tr>
+                                <td class="ps-4 small text-muted text-nowrap">
+                                    @tx.CreatedAt.ToString("MMM dd, yyyy HH:mm")
+                                </td>
+                                <td>
+                                    <div class="fw-semibold text-dark small">@typeLabel</div>
+                                    @if (!string.IsNullOrWhiteSpace(tx.Description))
+                                    {
+                                        <div class="text-muted" style="font-size: 0.75rem;">@tx.Description</div>
+                                    }
+                                </td>
+                                <td class="small font-monospace text-muted">@tx.Reference</td>
+                                <td class="small">
+                                    @if (tx.OrderId.HasValue)
+                                    {
+                                        var orderLabel = !string.IsNullOrWhiteSpace(tx.OrderNumber) ? $"#{tx.OrderNumber}" : "View Order";
+                                        if (tx.OrderType == OrderType.Swap)
+                                        {
+                                            <a asp-controller="SwapOrders" asp-action="Details" asp-route-id="@tx.OrderId" class="text-teal fw-semibold text-decoration-none">
+                                                <i class="bi bi-arrow-left-right me-1"></i>@orderLabel
+                                            </a>
+                                        }
+                                        else if (tx.Type == WalletTransactionType.SaleProceeds)
+                                        {
+                                            <a asp-controller="Sales" asp-action="Details" asp-route-id="@tx.OrderId" class="text-teal fw-semibold text-decoration-none">
+                                                <i class="bi bi-receipt me-1"></i>@orderLabel
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <a asp-controller="Orders" asp-action="Details" asp-route-id="@tx.OrderId" class="text-teal fw-semibold text-decoration-none">
+                                                <i class="bi bi-bag me-1"></i>@orderLabel
+                                            </a>
+                                        }
+                                    }
+                                    else if (!string.IsNullOrWhiteSpace(tx.CardBrand) && !string.IsNullOrWhiteSpace(tx.CardLast4))
+                                    {
+                                        <span class="text-dark fw-medium">
+                                            <i class="bi bi-credit-card me-1 text-muted"></i>@tx.CardBrand &bull;&bull;&bull;&bull; @tx.CardLast4
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    <span class="badge @statusBadgeClass">@tx.Status</span>
+                                </td>
+                                <td class="text-end fw-bold text-nowrap @(tx.Status != WalletTransactionStatus.Succeeded ? "text-muted text-decoration-line-through" : tx.IsCredit ? "text-success" : "text-danger")">
+                                    @(tx.IsCredit ? "+" : "-")EGP @tx.Amount.ToString("N2")
+                                </td>
+                                <td class="text-end pe-4 small fw-semibold text-dark text-nowrap">
+                                    EGP @tx.BalanceAfter.ToString("N2")
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

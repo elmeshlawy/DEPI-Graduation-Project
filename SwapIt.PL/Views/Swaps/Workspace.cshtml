@@ -1,0 +1,1028 @@
+@model SwapIt.PL.ViewModels.SwapWorkspaceViewModel
+@using SwapIt.DAL.Models.Enums
+@using SwapIt.PL.ViewModels
+@{
+    ViewData["Title"] = Model.OrderNumber != null
+        ? $"Swap #{Model.OrderNumber}"
+        : Model.Stage == SwapWorkspaceStage.Propose && Model.ProposeForm != null
+            ? $"Propose Swap - {Model.ProposeForm.TargetListingTitle}"
+            : "Swap Workspace";
+
+    var canPoll = Model.Stage is SwapWorkspaceStage.ProposalPending
+        or SwapWorkspaceStage.OrderAwaitingConfirmation
+        or SwapWorkspaceStage.OrderConfirmed
+        or SwapWorkspaceStage.OrderShipped
+        or SwapWorkspaceStage.OrderDelivered;
+}
+
+<div class="container py-4"
+     id="swapWorkspaceRoot"
+     data-should-poll="@(canPoll ? "true" : "false")"
+     data-poll-url="@Url.Action("WorkspaceState", "Swaps", new { proposalId = Model.ProposalId, orderId = Model.OrderId })"
+     data-deal-base-url="@Url.Action("Deal", "Swaps")"
+     data-stage="@Model.Stage"
+     data-proposal-id="@Model.ProposalId"
+     data-order-id="@Model.OrderId"
+     data-other-confirmed="@Model.OtherPartyConfirmed.ToString().ToLowerInvariant()"
+     data-other-receipt="@Model.OtherReceiptConfirmed.ToString().ToLowerInvariant()">
+
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small">
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-teal text-decoration-none">Home</a></li>
+            <li class="breadcrumb-item"><a asp-controller="Swaps" asp-action="Index" class="text-teal text-decoration-none">Swap Proposals</a></li>
+            <li class="breadcrumb-item active" aria-current="page">
+                @(Model.OrderNumber != null ? $"Swap #{Model.OrderNumber}" : "Swap Workspace")
+            </li>
+        </ol>
+    </nav>
+
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div asp-validation-summary="All" class="alert alert-danger rounded-3 small mb-4"></div>
+    }
+
+    @* Top Current Action Banner (always visible near the top) *@
+    <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white overflow-hidden" id="swapActionBanner">
+        <div class="card-body p-4">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                <div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        @if (Model.OrderNumber != null)
+                        {
+                            <h1 class="h3 fw-bold text-dark mb-0">Swap Order #@Model.OrderNumber</h1>
+                            <partial name="_StatusBadge" model="@Model.OrderStatus!.Value" />
+                        }
+                        else if (Model.ProposalId.HasValue)
+                        {
+                            <h1 class="h3 fw-bold text-dark mb-0">Swap Proposal</h1>
+                            <partial name="_StatusBadge" model="@Model.ProposalStatus!.Value" />
+                        }
+                        else
+                        {
+                            <h1 class="h3 fw-bold text-dark mb-0">Propose a Swap</h1>
+                            <span class="badge bg-orange-subtle text-orange border border-orange-subtle px-3 py-1 rounded-pill">
+                                <i class="bi bi-arrow-left-right me-1"></i> New Exchange
+                            </span>
+                        }
+                    </div>
+
+                    @switch (Model.Stage)
+                    {
+                        case SwapWorkspaceStage.Propose:
+                            <p class="text-muted mb-0">
+                                <strong>Current step:</strong> Choose one of your swap-eligible items below and send your offer to @Model.OtherUserName.
+                            </p>
+                            break;
+                        case SwapWorkspaceStage.ProposalPending when Model.MyRole == PartyRole.Owner:
+                            <p class="text-warning-emphasis fw-semibold mb-0">
+                                <i class="bi bi-bell-fill me-1"></i>
+                                Action required: Review this proposal from @Model.OtherUserName and accept or decline it below.
+                            </p>
+                            break;
+                        case SwapWorkspaceStage.ProposalPending:
+                            <p class="text-muted mb-0">
+                                <i class="bi bi-hourglass-split text-teal me-1"></i>
+                                Proposal sent! Waiting for <strong>@Model.OtherUserName</strong> to accept or decline. This page updates automatically.
+                            </p>
+                            break;
+                        case SwapWorkspaceStage.ProposalClosed:
+                            <p class="text-muted mb-0">
+                                Proposal status: <strong>@Model.ProposalStatus</strong>.
+                                @if (!string.IsNullOrWhiteSpace(Model.ResponseReason))
+                                {
+                                    <span>Reason: @Model.ResponseReason</span>
+                                }
+                            </p>
+                            break;
+                        case SwapWorkspaceStage.OrderAwaitingConfirmation when !Model.MyConfirmed:
+                            <p class="text-warning-emphasis fw-semibold mb-0">
+                                <i class="bi bi-wallet2 me-1"></i>
+                                Action required: Choose or add your delivery address and pay <strong>EGP @Model.TotalAmountToPay.ToString("N2")</strong> from your wallet.
+                            </p>
+                            break;
+                        case SwapWorkspaceStage.OrderAwaitingConfirmation:
+                            <p class="text-muted mb-0">
+                                <i class="bi bi-check-circle-fill text-success me-1"></i>
+                                Your address and payment are confirmed. Waiting for <strong>@Model.OtherUserName</strong> to pay and confirm.
+                            </p>
+                            break;
+                        case SwapWorkspaceStage.OrderConfirmed:
+                            <p class="text-teal fw-semibold mb-0">
+                                <i class="bi bi-check2-all me-1"></i>
+                                Both participants have paid. Waiting for dispatch.
+                            </p>
+                            break;
+                        case SwapWorkspaceStage.OrderShipped:
+                            <p class="text-primary fw-semibold mb-0">
+                                <i class="bi bi-truck me-1"></i>
+                                Items are on the way via <strong>@(Model.CourierName ?? "Courier")</strong> (Tracking: <span class="font-monospace">@(Model.TrackingNumber ?? "-")</span>).
+                            </p>
+                            break;
+                        case SwapWorkspaceStage.OrderDelivered when !Model.MyReceiptConfirmed:
+                            <p class="text-success fw-semibold mb-0">
+                                <i class="bi bi-box2-heart-fill me-1"></i>
+                                Action required: Both items have been delivered. Click <strong>Confirm Receipt</strong> beside the item you are receiving.
+                            </p>
+                            break;
+                        case SwapWorkspaceStage.OrderDelivered:
+                            <p class="text-muted mb-0">
+                                <i class="bi bi-check-circle-fill text-success me-1"></i>
+                                You confirmed receipt! Waiting for <strong>@Model.OtherUserName</strong> to confirm receiving their item before the swap completes.
+                            </p>
+                            break;
+                        case SwapWorkspaceStage.OrderCompleted:
+                            @if (Model.MyReceiptConfirmed && Model.OtherReceiptConfirmed)
+                            {
+                                <p class="text-success fw-semibold mb-0">
+                                    <i class="bi bi-patch-check-fill me-1"></i>
+                                    Both items received! Wallet settlements are finalized.
+                                </p>
+                            }
+                            else if (!Model.MyReceiptConfirmed)
+                            {
+                                <p class="text-warning-emphasis fw-semibold mb-0">
+                                    <i class="bi bi-exclamation-circle-fill me-1"></i>
+                                    This swap was completed before your receipt confirmation was recorded. Use <strong>Confirm Receipt (Late Acknowledgment)</strong> below to audit receipt without altering balances or listings.
+                                </p>
+                            }
+                            else
+                            {
+                                <p class="text-success fw-semibold mb-0">
+                                    <i class="bi bi-patch-check-fill me-1"></i>
+                                    Swap Completed! You confirmed receiving your item; @Model.OtherUserName's receipt confirmation was not recorded before completion.
+                                </p>
+                            }
+                            break;
+                        case SwapWorkspaceStage.OrderCancelled:
+                            <p class="text-danger fw-semibold mb-0">
+                                <i class="bi bi-x-octagon-fill me-1"></i>
+                                Swap Cancelled. @(!string.IsNullOrWhiteSpace(Model.CancelReason) ? $"Reason: {Model.CancelReason}" : "")
+                            </p>
+                            break;
+                    }
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    @if (Model.CanAcceptOrRejectProposal && Model.ProposalId.HasValue)
+                    {
+                        <form asp-controller="Swaps" asp-action="Accept" asp-route-id="@Model.ProposalId" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-teal shadow-xs" id="acceptProposalBtn">
+                                <i class="bi bi-check-lg me-1"></i> Accept Offer
+                            </button>
+                        </form>
+                        <form asp-controller="Swaps" asp-action="Reject" asp-route-id="@Model.ProposalId" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="stayOnWorkspace" value="true" />
+                            <button type="submit" class="btn btn-outline-danger" id="rejectProposalBtn">
+                                <i class="bi bi-x-lg me-1"></i> Decline
+                            </button>
+                        </form>
+                    }
+                    else if (Model.CanCancelProposal && Model.ProposalId.HasValue)
+                    {
+                        <form asp-controller="Swaps" asp-action="Cancel" asp-route-id="@Model.ProposalId" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="stayOnWorkspace" value="true" />
+                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                <i class="bi bi-trash3 me-1"></i> Withdraw Proposal
+                            </button>
+                        </form>
+                    }
+
+                    @if (Model.CanCancelOrder && Model.OrderId.HasValue)
+                    {
+                        <button type="button"
+                                class="btn btn-outline-danger btn-sm"
+                                data-bs-toggle="modal"
+                                data-bs-target="#confirmModal"
+                                data-confirm-title="Cancel Swap Order"
+                                data-confirm-message="Are you sure you want to cancel this swap order? Both listings will return to Active and any wallet payments will be refunded."
+                                data-confirm-action="@Url.Action("CancelOrder", "Swaps", new { orderId = Model.OrderId })"
+                                data-confirm-btn-text="Cancel Order"
+                                data-confirm-btn-class="btn-danger">
+                            <i class="bi bi-x-circle me-1"></i> Cancel Order
+                        </button>
+                    }
+
+                    @if (Model.CanRecordLateReceipt && Model.OrderId.HasValue)
+                    {
+                        <form asp-controller="Swaps" asp-action="RecordLateReceipt" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="orderId" value="@Model.OrderId" />
+                            <button type="submit" class="btn btn-warning btn-sm fw-semibold shadow-xs" id="lateReceiptBannerBtn">
+                                <i class="bi bi-box2-heart me-1"></i> Confirm Receipt (Late Acknowledgment)
+                            </button>
+                        </form>
+                    }
+
+                    @if (Model.CanReview && !Model.HasReviewed && Model.OrderId.HasValue)
+                    {
+                        <a asp-controller="Reviews" asp-action="Create" asp-route-orderId="@Model.OrderId" class="btn btn-teal btn-sm">
+                            <i class="bi bi-star me-1"></i> Leave a Review
+                        </a>
+                    }
+
+                    @if (Model.OrderId.HasValue)
+                    {
+                        <a asp-controller="Reports" asp-action="Create" asp-route-targetType="Order" asp-route-targetId="@Model.OrderId" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-flag me-1"></i> Report Problem
+                        </a>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (Model.Stage == SwapWorkspaceStage.Propose && Model.ProposeForm != null)
+    {
+        var pf = Model.ProposeForm;
+        var eligibleListings = (pf.MyActiveListings ?? new List<SelectableSwapListingViewModel>()).Where(x => x.IsEligible).ToList();
+        var ineligibleCount = (pf.MyActiveListings?.Count ?? 0) - eligibleListings.Count;
+
+        <form asp-controller="Swaps" asp-action="Propose" method="post" id="proposeSwapForm">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="TargetListingId" value="@pf.TargetListingId" />
+            <input type="hidden" name="TargetListingTitle" value="@pf.TargetListingTitle" />
+            <input type="hidden" name="TargetListingImagePath" value="@pf.TargetListingImagePath" />
+            <input type="hidden" name="TargetOwnerName" value="@pf.TargetOwnerName" />
+            <input type="hidden" name="TargetOwnerRating" value="@pf.TargetOwnerRating" />
+            <input type="hidden" name="TargetGovernorate" value="@pf.TargetGovernorate" />
+            <input type="hidden" name="TargetWantedDescription" value="@pf.TargetWantedDescription" />
+            <input type="hidden" name="TargetPriceDifferenceDirection" value="@pf.TargetPriceDifferenceDirection" />
+            <input type="hidden" name="TargetCashTopUpRequested" value="@pf.TargetCashTopUpRequested" />
+
+            <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white overflow-hidden">
+                <div class="card-header bg-light-subtle py-3 border-bottom d-flex align-items-center justify-content-between">
+                    <span class="fw-semibold text-muted text-uppercase small tracking-wide">Target Item You Want</span>
+                    <a asp-controller="Listings" asp-action="Details" asp-route-id="@pf.TargetListingId" class="small text-teal text-decoration-none" target="_blank">
+                        View Details <i class="bi bi-box-arrow-up-right"></i>
+                    </a>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    <div class="row align-items-center g-3">
+                        <div class="col-auto">
+                            <img src="@(string.IsNullOrEmpty(pf.TargetListingImagePath) ? Url.Content("~/images/placeholder.svg") : pf.TargetListingImagePath)"
+                                 alt="@pf.TargetListingTitle"
+                                 class="rounded-3 object-fit-cover border"
+                                 style="width: 88px; height: 88px;" />
+                        </div>
+                        <div class="col">
+                            <h2 class="h5 fw-bold mb-1 text-dark">@pf.TargetListingTitle</h2>
+                            <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                                <span class="badge bg-secondary-subtle text-secondary border">@pf.TargetCondition</span>
+                                <span class="text-muted small"><i class="bi bi-geo-alt me-1"></i>@pf.TargetGovernorate</span>
+                                <span class="text-muted small">&bull; Owner: <strong class="text-dark">@pf.TargetOwnerName</strong></span>
+                            </div>
+                            <div class="small bg-light p-2 rounded-2 border">
+                                @if (pf.TargetPriceDifferenceDirection == PriceDifferenceDirection.OwnerPays && pf.TargetCashTopUpRequested > 0)
+                                {
+                                    <span class="fw-bold text-success">@pf.TargetOwnerName offers to pay you +EGP @pf.TargetCashTopUpRequested.ToString("N0")</span>
+                                }
+                                else if (pf.TargetPriceDifferenceDirection == PriceDifferenceDirection.OwnerReceives && pf.TargetCashTopUpRequested > 0)
+                                {
+                                    <span class="fw-bold text-orange">You pay @pf.TargetOwnerName +EGP @pf.TargetCashTopUpRequested.ToString("N0")</span>
+                                }
+                                else
+                                {
+                                    <span class="text-success fw-medium">Direct even swap (0 EGP)</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(pf.TargetWantedDescription))
+                                {
+                                    <span class="text-muted ms-2">&bull; Looking for: @pf.TargetWantedDescription</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="badge bg-teal text-white rounded-circle me-2 px-2 py-1">1</span>
+                        <span class="fw-bold text-dark fs-6">Choose an item to offer</span>
+                    </div>
+                    <a asp-controller="Listings" asp-action="Create" class="btn btn-sm btn-outline-teal">
+                        <i class="bi bi-plus-lg me-1"></i>Create Listing
+                    </a>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    <span class="text-danger small d-block mb-2">@Html.ValidationMessage("SelectedOfferedListingId")</span>
+
+                    @if (!eligibleListings.Any())
+                    {
+                        <div class="text-center py-4">
+                            <div class="display-6 text-muted mb-3"><i class="bi bi-box-seam"></i></div>
+                            <h3 class="h5 fw-bold text-dark">No Eligible Items Available to Offer</h3>
+                            <p class="text-muted small mx-auto" style="max-width: 480px;">
+                                You need an active item listed for Swap or Both matching the owner's accepted categories.
+                            </p>
+                            <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
+                                <a asp-controller="Listings" asp-action="MyListings" class="btn btn-outline-primary px-4">My Listings</a>
+                                <a asp-controller="Listings" asp-action="Create" class="btn btn-accent px-4">Create Listing</a>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="row row-cols-1 row-cols-md-2 g-3" id="selectableListingsContainer">
+                            @foreach (var item in eligibleListings)
+                            {
+                                var isSelected = pf.SelectedOfferedListingId == item.Listing.Id;
+                                var borderClass = isSelected ? "border-teal shadow-xs bg-teal-subtle" : "border";
+                                var cover = item.Listing.ListingImages?.FirstOrDefault(i => i.IsCover)?.ImagePath
+                                            ?? item.Listing.ListingImages?.FirstOrDefault()?.ImagePath
+                                            ?? "/images/placeholder.svg";
+
+                                <div class="col">
+                                    <label class="card h-100 rounded-3 p-3 selectable-card @borderClass cursor-pointer d-block" style="cursor: pointer;">
+                                        <div class="d-flex gap-3">
+                                            <div class="form-check mt-1">
+                                                <input type="radio"
+                                                       name="SelectedOfferedListingId"
+                                                       value="@item.Listing.Id"
+                                                       class="form-check-input item-radio"
+                                                       data-item-title="@item.Listing.Title"
+                                                       data-item-condition="@item.Listing.Condition"
+                                                       data-item-image="@cover"
+                                                       @(isSelected ? "checked" : "") />
+                                            </div>
+                                            <div class="flex-shrink-0">
+                                                <img src="@Url.Content(cover)" alt="@item.Listing.Title" class="rounded-2 object-fit-cover border" style="width: 68px; height: 68px;" />
+                                            </div>
+                                            <div class="flex-grow-1 min-w-0">
+                                                <h3 class="h6 fw-bold mb-1 text-dark text-truncate">@item.Listing.Title</h3>
+                                                <span class="badge bg-secondary-subtle text-secondary small">@item.Listing.Condition</span>
+                                            </div>
+                                        </div>
+                                    </label>
+                                </div>
+                            }
+                        </div>
+
+                        @if (ineligibleCount > 0)
+                        {
+                            <div class="text-muted small mt-3">
+                                <i class="bi bi-info-circle me-1"></i>
+                                @ineligibleCount other active listing(s) in <a asp-controller="Listings" asp-action="MyListings" class="text-teal">My Listings</a> are hidden (Sale-only, reserved, or unaccepted category).
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <span class="badge bg-teal text-white rounded-circle me-2 px-2 py-1">2</span>
+                    <span class="fw-bold text-dark fs-6">Offer Details &amp; Price Difference</span>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold text-dark">Who pays the price difference?</label>
+                            <div class="row g-2">
+                                <div class="col-12 col-md-4">
+                                    <input class="btn-check propose-diff-radio" type="radio" name="PriceDifferenceDirection" value="None" id="proposeDiffNone" @(pf.PriceDifferenceDirection == PriceDifferenceDirection.None ? "checked" : "") />
+                                    <label class="card h-100 p-2 px-3 rounded-3 border w-100" for="proposeDiffNone" style="cursor: pointer;">
+                                        <span class="fw-semibold small text-dark d-block">No price difference</span>
+                                        <span class="text-muted" style="font-size: 0.72rem;">Even 1-to-1 swap</span>
+                                    </label>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <input class="btn-check propose-diff-radio" type="radio" name="PriceDifferenceDirection" value="OwnerReceives" id="proposeDiffProposerPays" @(pf.PriceDifferenceDirection == PriceDifferenceDirection.OwnerReceives ? "checked" : "") />
+                                    <label class="card h-100 p-2 px-3 rounded-3 border w-100" for="proposeDiffProposerPays" style="cursor: pointer;">
+                                        <span class="fw-semibold small text-dark d-block">I will pay the difference</span>
+                                        <span class="text-muted" style="font-size: 0.72rem;">You pay @pf.TargetOwnerName</span>
+                                    </label>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <input class="btn-check propose-diff-radio" type="radio" name="PriceDifferenceDirection" value="OwnerPays" id="proposeDiffOwnerPays" @(pf.PriceDifferenceDirection == PriceDifferenceDirection.OwnerPays ? "checked" : "") />
+                                    <label class="card h-100 p-2 px-3 rounded-3 border w-100" for="proposeDiffOwnerPays" style="cursor: pointer;">
+                                        <span class="fw-semibold small text-dark d-block">@pf.TargetOwnerName pays the difference</span>
+                                        <span class="text-muted" style="font-size: 0.72rem;">You receive from owner</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6" id="proposeCashTopUpGroup" style="@(pf.PriceDifferenceDirection == PriceDifferenceDirection.None ? "display: none;" : "")">
+                            <label class="form-label fw-semibold text-dark" for="cashTopUpInput">Price Difference Amount (EGP)</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light text-muted">EGP</span>
+                                <input name="CashTopUpOffered" value="@(pf.CashTopUpOffered?.ToString(System.Globalization.CultureInfo.InvariantCulture))" type="number" step="0.01" class="form-control" placeholder="e.g. 500" id="cashTopUpInput" />
+                            </div>
+                            <span class="text-danger small">@Html.ValidationMessage("CashTopUpOffered")</span>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label fw-semibold text-dark" for="Message">Message to Owner (Optional)</label>
+                            <textarea name="Message" id="Message" class="form-control" rows="3" placeholder="Introduce your item...">@pf.Message</textarea>
+                            <div class="d-flex justify-content-between form-text small">
+                                <span>Swap fee per party is paid via wallet once accepted.</span>
+                                <span id="charCounter">0/500</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm rounded-3 mb-4 bg-light" id="swapReviewSummary">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <span class="badge bg-teal text-white rounded-circle me-2 px-2 py-1">3</span>
+                    <span class="fw-bold text-dark fs-6">Review Exchange</span>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-md-5">
+                            <div class="small text-muted fw-semibold mb-1">You Offer</div>
+                            <div class="d-flex align-items-center gap-2 p-2 bg-white rounded-2 border">
+                                <img id="reviewOfferedImage" src="@Url.Content("~/images/placeholder.svg")" alt="Selected item" class="rounded-2 object-fit-cover border" style="width: 48px; height: 48px;" />
+                                <div class="min-w-0">
+                                    <div id="reviewOfferedTitle" class="fw-bold text-dark small text-truncate">Select an item above</div>
+                                    <div id="reviewOfferedCondition" class="text-muted" style="font-size: 0.75rem;">Waiting for selection</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-2 text-center text-teal fs-4">
+                            <i class="bi bi-arrow-left-right"></i>
+                        </div>
+                        <div class="col-md-5">
+                            <div class="small text-muted fw-semibold mb-1">You Receive</div>
+                            <div class="d-flex align-items-center gap-2 p-2 bg-white rounded-2 border">
+                                <img src="@(string.IsNullOrEmpty(pf.TargetListingImagePath) ? Url.Content("~/images/placeholder.svg") : pf.TargetListingImagePath)" alt="@pf.TargetListingTitle" class="rounded-2 object-fit-cover border" style="width: 48px; height: 48px;" />
+                                <div class="min-w-0">
+                                    <div class="fw-bold text-dark small text-truncate">@pf.TargetListingTitle</div>
+                                    <div class="text-muted" style="font-size: 0.75rem;">@pf.TargetCondition &bull; @pf.TargetOwnerName</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    @{
+                        var proposeAmt = pf.CashTopUpOffered ?? 0m;
+                        var proposePreview = pf.PriceDifferenceDirection switch
+                        {
+                            PriceDifferenceDirection.OwnerPays when proposeAmt > 0 => $"{pf.TargetOwnerName} pays you EGP {proposeAmt:N2}",
+                            PriceDifferenceDirection.OwnerReceives when proposeAmt > 0 => $"You pay {pf.TargetOwnerName} EGP {proposeAmt:N2}",
+                            _ => "EGP 0.00 (No price difference)"
+                        };
+                    }
+                    <div class="mt-3 small text-muted">
+                        Price difference: <strong class="text-dark" id="reviewCashTopUp" data-owner-name="@pf.TargetOwnerName">@proposePreview</strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center gap-3">
+                <a asp-controller="Listings" asp-action="Details" asp-route-id="@pf.TargetListingId" class="btn btn-outline-secondary px-4">Cancel</a>
+                <button type="submit" class="btn btn-accent btn-lg px-5 shadow-xs" id="submitProposalBtn" @(!eligibleListings.Any() ? "disabled" : "")>
+                    <i class="bi bi-arrow-left-right me-2"></i> Send Swap Proposal
+                </button>
+            </div>
+        </form>
+    }
+    else
+    {
+        <div class="row g-4">
+            <div class="col-lg-8">
+                @* Items Card (with Confirm Receipt right beside the item you receive at Delivered!) *@
+                <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                    <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                        <h2 class="h6 fw-bold text-dark mb-0">
+                            <i class="bi bi-arrow-left-right text-teal me-2"></i>Swapped Items
+                        </h2>
+                        <span class="small text-muted">Role: <strong class="text-dark">@Model.MyRole</strong></span>
+                    </div>
+                    <div class="card-body p-4">
+                        <div class="row align-items-center g-4">
+                            <div class="col-md-5 text-center text-md-start">
+                                <div class="badge bg-light text-muted border mb-2">You Give</div>
+                                <div class="d-flex align-items-center gap-3">
+                                    <img src="@(string.IsNullOrEmpty(Model.MyItemImagePath) ? Url.Content("~/images/placeholder.svg") : Model.MyItemImagePath)"
+                                         alt="@Model.MyItemTitle"
+                                         class="rounded-3 object-fit-cover border"
+                                         style="width: 76px; height: 76px;" />
+                                    <div class="min-w-0">
+                                        <h3 class="h6 fw-bold text-dark mb-1 text-truncate" title="@Model.MyItemTitle">@Model.MyItemTitle</h3>
+                                        <div class="small text-muted mb-1">Your Item</div>
+                                        @if (Model.OrderId.HasValue)
+                                        {
+                                            var myItemPartnerStatusText = Model.OtherReceiptConfirmed
+                                                ? $"Received by {Model.OtherUserName}"
+                                                : Model.Stage == SwapWorkspaceStage.OrderCompleted
+                                                    ? $"Not recorded by {Model.OtherUserName}"
+                                                    : Model.Stage == SwapWorkspaceStage.OrderCancelled
+                                                        ? "Cancelled"
+                                                        : $"Waiting for {Model.OtherUserName}";
+                                            <span class="badge @(Model.OtherReceiptConfirmed ? "bg-success-subtle text-success border border-success-subtle" : "bg-light text-muted border") small">
+                                                @myItemPartnerStatusText
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-2 text-center text-teal fs-2">
+                                <i class="bi bi-arrow-left-right"></i>
+                            </div>
+
+                            <div class="col-md-5 text-center text-md-start">
+                                <div class="badge bg-teal-subtle text-teal border border-teal-subtle mb-2">You Receive</div>
+                                <div class="d-flex align-items-center gap-3">
+                                    <img src="@(string.IsNullOrEmpty(Model.OtherItemImagePath) ? Url.Content("~/images/placeholder.svg") : Model.OtherItemImagePath)"
+                                         alt="@Model.OtherItemTitle"
+                                         class="rounded-3 object-fit-cover border"
+                                         style="width: 76px; height: 76px;" />
+                                    <div class="min-w-0 flex-grow-1">
+                                        <h3 class="h6 fw-bold text-dark mb-1 text-truncate" title="@Model.OtherItemTitle">@Model.OtherItemTitle</h3>
+                                        <div class="small text-muted mb-2">From @Model.OtherUserName</div>
+
+                                        @if (Model.CanConfirmReceipt && Model.OrderId.HasValue)
+                                        {
+                                            <form asp-controller="Swaps" asp-action="ConfirmReceipt" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="orderId" value="@Model.OrderId" />
+                                                <button type="submit" class="btn btn-success btn-sm shadow-xs" id="confirmReceiptBtn">
+                                                    <i class="bi bi-box2-heart me-1"></i> Confirm Receipt
+                                                </button>
+                                            </form>
+                                        }
+                                        else if (Model.CanRecordLateReceipt && Model.OrderId.HasValue)
+                                        {
+                                            <form asp-controller="Swaps" asp-action="RecordLateReceipt" method="post" class="d-block">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="orderId" value="@Model.OrderId" />
+                                                <button type="submit" class="btn btn-warning btn-sm fw-semibold shadow-xs text-wrap text-start" id="confirmLateReceiptBtn">
+                                                    <i class="bi bi-box2-heart me-1"></i> Confirm Late Receipt
+                                                </button>
+                                            </form>
+                                        }
+                                        else if (Model.MyReceiptConfirmed)
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle small">
+                                                <i class="bi bi-check2-circle me-1"></i>Item received
+                                            </span>
+                                        }
+                                        else if (Model.Stage == SwapWorkspaceStage.OrderShipped)
+                                        {
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle small">
+                                                In transit &mdash; delivery pending
+                                            </span>
+                                        }
+                                        else if (Model.Stage == SwapWorkspaceStage.OrderConfirmed)
+                                        {
+                                            <span class="badge bg-light text-muted border small">
+                                                Waiting for dispatch
+                                            </span>
+                                        }
+                                        else if (Model.Stage == SwapWorkspaceStage.OrderCompleted)
+                                        {
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle small">
+                                                Receipt not recorded
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(Model.ProposalMessage))
+                        {
+                            <div class="mt-3 p-2 px-3 rounded-2 bg-light border small fst-italic text-dark">
+                                <i class="bi bi-chat-quote me-1 text-muted"></i>"@Model.ProposalMessage"
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                @* Separate Milestone Progress (Address & Payment Confirmed vs Item Received) *@
+                @if (Model.OrderId.HasValue)
+                {
+                    <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                        <div class="card-header bg-white py-3 border-bottom">
+                            <h2 class="h6 fw-bold text-dark mb-0">
+                                <i class="bi bi-check2-square text-teal me-2"></i>Exchange Progress
+                            </h2>
+                        </div>
+                        <div class="card-body p-4">
+                            <div class="row g-3">
+                                <div class="col-sm-6">
+                                    <div class="p-3 rounded-3 border bg-light h-100">
+                                        <span class="small fw-bold text-dark d-block mb-2">Your Status</span>
+                                        <div class="d-flex align-items-center justify-content-between small mb-2">
+                                            <span class="text-muted">Address and payment confirmed:</span>
+                                            <span class="fw-semibold @(Model.MyConfirmed ? "text-success" : "text-warning-emphasis")">
+                                                @(Model.MyConfirmed ? "Confirmed" : "Pending")
+                                            </span>
+                                        </div>
+                                        <div class="d-flex align-items-center justify-content-between small">
+                                            <span class="text-muted">Item received:</span>
+                                            <span class="fw-semibold @(Model.MyReceiptConfirmed ? "text-success" : "text-muted")">
+                                                @(Model.MyReceiptConfirmed
+                                                    ? "Confirmed"
+                                                    : Model.Stage == SwapWorkspaceStage.OrderCompleted
+                                                        ? "Not recorded"
+                                                        : Model.Stage == SwapWorkspaceStage.OrderCancelled
+                                                            ? "Cancelled"
+                                                            : Model.Stage == SwapWorkspaceStage.OrderDelivered
+                                                                ? "Ready for confirmation"
+                                                                : Model.Stage == SwapWorkspaceStage.OrderShipped
+                                                                    ? "On the way"
+                                                                    : Model.Stage == SwapWorkspaceStage.OrderConfirmed
+                                                                        ? "Waiting for dispatch"
+                                                                        : "Waiting for confirmation")
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="col-sm-6">
+                                    <div class="p-3 rounded-3 border bg-light h-100">
+                                        <span class="small fw-bold text-dark d-block mb-2">@Model.OtherUserName's Status</span>
+                                        <div class="d-flex align-items-center justify-content-between small mb-2">
+                                            <span class="text-muted">Address and payment confirmed:</span>
+                                            <span id="partnerAddrConfirmStatus" class="fw-semibold @(Model.OtherPartyConfirmed ? "text-success" : "text-muted")">
+                                                @(Model.OtherPartyConfirmed ? "Confirmed" : "Pending")
+                                            </span>
+                                        </div>
+                                        <div class="d-flex align-items-center justify-content-between small">
+                                            <span class="text-muted">Item received:</span>
+                                            <span id="partnerReceiptStatus" class="fw-semibold @(Model.OtherReceiptConfirmed ? "text-success" : "text-muted")">
+                                                @(Model.OtherReceiptConfirmed
+                                                    ? "Confirmed"
+                                                    : Model.Stage == SwapWorkspaceStage.OrderCompleted
+                                                        ? "Not recorded"
+                                                        : Model.Stage == SwapWorkspaceStage.OrderCancelled
+                                                            ? "Cancelled"
+                                                            : Model.Stage == SwapWorkspaceStage.OrderDelivered
+                                                                ? "Waiting for partner"
+                                                                : Model.Stage == SwapWorkspaceStage.OrderShipped
+                                                                    ? "On the way"
+                                                                    : Model.Stage == SwapWorkspaceStage.OrderConfirmed
+                                                                        ? "Waiting for dispatch"
+                                                                        : "Waiting for confirmation")
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                @* Address & Wallet Payment Section (AwaitingConfirmation) *@
+                @if (Model.Stage == SwapWorkspaceStage.OrderAwaitingConfirmation && !Model.MyConfirmed && Model.OrderId.HasValue)
+                {
+                    <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white" id="swapAddressAndPaymentCard">
+                        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                            <h2 class="h6 fw-bold text-dark mb-0">
+                                <i class="bi bi-geo-alt text-teal me-2"></i>Delivery Address &amp; Wallet Confirmation
+                            </h2>
+                            <button type="button" class="btn btn-sm btn-outline-teal no-loading" id="toggleInlineAddressBtn">
+                                <i class="bi bi-plus-lg me-1"></i> Add Address
+                            </button>
+                        </div>
+                        <div class="card-body p-4">
+                            @* Inline Add Address Panel *@
+                            <div id="inlineAddressPanel" class="card bg-light border rounded-3 p-3 mb-4 d-none" data-submit-url="@Url.Action("AddAddressInline", "Swaps")">
+                                <h3 class="h6 fw-bold text-dark mb-2">Add Delivery Address</h3>
+                                <div id="inlineAddressError" class="alert alert-danger small d-none mb-2 py-2"></div>
+                                <div class="row g-2">
+                                    <div class="col-sm-6">
+                                        <label class="form-label small fw-semibold text-muted" for="inlineAddrLabel">Label *</label>
+                                        <input type="text" id="inlineAddrLabel" class="form-control form-control-sm" placeholder="Home, Office..." />
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <label class="form-label small fw-semibold text-muted" for="inlineAddrGov">Governorate *</label>
+                                        <select id="inlineAddrGov" class="form-select form-select-sm">
+                                            <option value="">Select Governorate</option>
+                                            @foreach (var gov in SwapIt.DAL.Models.EgyptGovernorates.All)
+                                            {
+                                                <option value="@gov">@gov</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <label class="form-label small fw-semibold text-muted" for="inlineAddrCity">City / District *</label>
+                                        <input type="text" id="inlineAddrCity" class="form-control form-control-sm" placeholder="Nasr City, Dokki..." />
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <label class="form-label small fw-semibold text-muted" for="inlineAddrPhone">Phone *</label>
+                                        <input type="text" id="inlineAddrPhone" class="form-control form-control-sm" placeholder="01012345678" />
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label small fw-semibold text-muted" for="inlineAddrStreet">Street &amp; Building *</label>
+                                        <input type="text" id="inlineAddrStreet" class="form-control form-control-sm" placeholder="15 Main St, Apt 4" />
+                                    </div>
+                                    <div class="col-12 d-flex justify-content-between align-items-center mt-2">
+                                        <div class="form-check">
+                                            <input type="checkbox" class="form-check-input" id="inlineAddrDefault" />
+                                            <label class="form-check-label small" for="inlineAddrDefault">Set as default</label>
+                                        </div>
+                                        <div class="d-flex gap-2">
+                                            <button type="button" class="btn btn-sm btn-light border no-loading" id="cancelInlineAddressBtn">Cancel</button>
+                                            <button type="button" class="btn btn-sm btn-teal no-loading" id="saveInlineAddressBtn">Save Address</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <form asp-controller="Swaps" asp-action="ConfirmOrder" method="post" novalidate id="swapWorkspaceConfirmForm">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="OrderId" value="@Model.OrderId" />
+
+                                <span class="text-danger small d-block mb-2">@Html.ValidationMessage("SelectedAddressId")</span>
+
+                                <div class="row row-cols-1 g-2 mb-4" id="savedAddressesList">
+                                    @if (Model.SavedAddresses == null || !Model.SavedAddresses.Any())
+                                    {
+                                        <div class="alert alert-light border small mb-0" id="noAddressesNotice">
+                                            No saved delivery addresses yet. Click <strong>Add Address</strong> above to add one inline.
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        foreach (var addr in Model.SavedAddresses)
+                                        {
+                                            var isChecked = Model.SelectedAddressId == addr.Id || (Model.SelectedAddressId == Guid.Empty && addr.IsDefault);
+                                            <div class="col">
+                                                <label class="card rounded-3 p-3 border cursor-pointer address-card @(isChecked ? "border-teal bg-teal-subtle shadow-xs" : "")" style="cursor: pointer;">
+                                                    <div class="d-flex align-items-start gap-3">
+                                                        <input type="radio"
+                                                               name="SelectedAddressId"
+                                                               value="@addr.Id"
+                                                               class="form-check-input address-radio mt-1"
+                                                               @(isChecked ? "checked" : "") />
+                                                        <div class="flex-grow-1 small">
+                                                            <div class="d-flex align-items-center gap-2">
+                                                                <span class="fw-bold text-dark">@addr.Label</span>
+                                                                @if (addr.IsDefault)
+                                                                {
+                                                                    <span class="badge bg-teal-subtle text-teal">Default</span>
+                                                                }
+                                                            </div>
+                                                            <div class="text-muted">@addr.Street, @addr.City, @addr.Governorate &bull; <i class="bi bi-telephone me-1"></i>@addr.PhoneNumber</div>
+                                                        </div>
+                                                    </div>
+                                                </label>
+                                            </div>
+                                        }
+                                    }
+                                </div>
+
+                                @* Insufficient Funds Alert + Inline Simulated Top-Up Panel *@
+                                <div id="swapShortfallBox" class="alert alert-warning rounded-3 mb-3 @(Model.HasSufficientFunds ? "d-none" : "")">
+                                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+                                        <div class="small">
+                                            <div class="fw-bold text-dark">
+                                                <i class="bi bi-exclamation-triangle-fill me-1 text-warning-emphasis"></i>
+                                                Insufficient Wallet Funds
+                                            </div>
+                                            <div>
+                                                Shortfall: <strong class="text-danger" id="swapShortfallAmount">EGP @Model.Shortfall.ToString("N2")</strong>. Top up below, then explicitly confirm payment.
+                                            </div>
+                                        </div>
+                                        <button type="button" class="btn btn-accent btn-sm text-nowrap no-loading" id="toggleInlineTopUpBtn">
+                                            <i class="bi bi-plus-circle me-1"></i> Top Up Wallet
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="inlineTopUpSuccessBanner" class="alert alert-success small rounded-3 mb-3 d-none"></div>
+
+                                <div id="swapTopUpPanel" class="card bg-light border rounded-3 p-3 mb-3 d-none" data-submit-url="@Url.Action("TopUpInline", "Swaps")">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <h3 class="h6 fw-bold text-dark mb-0"><i class="bi bi-credit-card me-1 text-teal"></i>Simulated Wallet Top-Up</h3>
+                                        <button type="button" class="btn-close btn-sm" aria-label="Close" id="closeInlineTopUpBtn"></button>
+                                    </div>
+                                    <div id="inlineTopUpError" class="alert alert-danger small d-none mb-2 py-2"></div>
+                                    <input type="hidden" id="inlineTopUpIdempotencyKey" value="@Model.TopUpIdempotencyKey" />
+                                    <div class="row g-2 align-items-end">
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold text-muted" for="inlineTopUpCard">Simulated Test Card</label>
+                                            <select id="inlineTopUpCard" class="form-select form-select-sm">
+                                                @foreach (var card in Model.TestCards)
+                                                {
+                                                    <option value="@card.Id">@card.Label (@card.Brand &bull;&bull;&bull;&bull; @card.Last4)</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-sm-3">
+                                            <label class="form-label small fw-semibold text-muted" for="inlineTopUpAmount">Amount (EGP)</label>
+                                            <input type="number" step="0.01" id="inlineTopUpAmount" class="form-control form-control-sm" value="@Model.Shortfall.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" />
+                                        </div>
+                                        <div class="col-sm-3 d-grid">
+                                            <button type="button" class="btn btn-teal btn-sm no-loading" id="submitInlineTopUpBtn">
+                                                <i class="bi bi-plus-circle me-1"></i> Add Funds
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button type="submit"
+                                        id="payAndConfirmBtn"
+                                        class="btn btn-accent btn-lg w-100 shadow-xs"
+                                        @(!Model.HasSufficientFunds || Model.SavedAddresses == null || !Model.SavedAddresses.Any() ? "disabled" : "")>
+                                    <i class="bi bi-wallet2 me-2"></i> Pay with Wallet &amp; Confirm
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                }
+
+                @* Courier & Shipping Details Section *@
+                @if (Model.Stage is SwapWorkspaceStage.OrderConfirmed or SwapWorkspaceStage.OrderShipped or SwapWorkspaceStage.OrderDelivered or SwapWorkspaceStage.OrderCompleted)
+                {
+                    <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                        <div class="card-header bg-white py-3 border-bottom">
+                            <h2 class="h6 fw-bold text-dark mb-0">
+                                <i class="bi bi-truck text-teal me-2"></i>Courier &amp; Shipping Details
+                            </h2>
+                        </div>
+                        <div class="card-body p-4">
+                            @if (Model.Stage == SwapWorkspaceStage.OrderConfirmed)
+                            {
+                                <div class="alert alert-light border small mb-0">
+                                    <i class="bi bi-check2-all text-teal me-1"></i>
+                                    <strong>Both participants have paid. Waiting for dispatch.</strong> Courier and tracking details will appear here once an admin dispatches your swap.
+                                </div>
+                            }
+                            else
+                            {
+                                @if (Model.Stage == SwapWorkspaceStage.OrderShipped)
+                                {
+                                    <div class="alert alert-info small mb-3 py-2">
+                                        <i class="bi bi-truck me-1"></i>
+                                        <strong>Items are on the way.</strong> Once delivered, the Confirm Receipt button will appear beside the item you are receiving.
+                                    </div>
+                                }
+                                <div class="row g-3 small">
+                                    <div class="col-sm-6">
+                                        <div class="text-muted mb-1">Courier Service</div>
+                                        <div class="fw-bold text-dark" id="swapCourierDisplay">@(string.IsNullOrEmpty(Model.CourierName) ? "Pending Assignment" : Model.CourierName)</div>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <div class="text-muted mb-1">Tracking Number</div>
+                                        <div class="fw-bold font-monospace text-teal" id="swapTrackingDisplay">@(string.IsNullOrEmpty(Model.TrackingNumber) ? "Pending" : Model.TrackingNumber)</div>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <div class="text-muted mb-1">Shipped On</div>
+                                        <div class="text-dark">@(Model.ShippedAt.HasValue ? Model.ShippedAt.Value.ToString("MMM dd, yyyy HH:mm") : "Pending")</div>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <div class="text-muted mb-1">Delivered On</div>
+                                        <div class="text-dark">@(Model.DeliveredAt.HasValue ? Model.DeliveredAt.Value.ToString("MMM dd, yyyy HH:mm") : "Pending delivery")</div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @* Final Outcome Wallet Settlement / Refund Summary (Completed or Cancelled) *@
+                @if (Model.Stage is SwapWorkspaceStage.OrderCompleted or SwapWorkspaceStage.OrderCancelled)
+                {
+                    <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white" id="swapSettlementSummary">
+                        <div class="card-header bg-white py-3 border-bottom">
+                            <h2 class="h6 fw-bold text-dark mb-0">
+                                <i class="bi bi-wallet2 text-teal me-2"></i>Wallet Settlement Summary
+                            </h2>
+                        </div>
+                        <div class="card-body p-4 small">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Paid from your wallet at confirmation:</span>
+                                <span class="fw-bold text-dark">EGP @Model.WalletPaidAmount.ToString("N2")</span>
+                            </div>
+                            @if (Model.Stage == SwapWorkspaceStage.OrderCompleted)
+                            {
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span class="text-muted">Price difference credited to your wallet:</span>
+                                    <span class="fw-bold text-success">+EGP @Model.WalletCreditedAmount.ToString("N2")</span>
+                                </div>
+                                <div class="text-muted mt-2 mb-0">
+                                    @(Model.WalletCreditedAmount > 0m
+                                        ? $"Your wallet was credited EGP {Model.WalletCreditedAmount:N2} upon completion."
+                                        : "All swap fees and obligations are settled.")
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span class="text-muted">Refunded to your wallet:</span>
+                                    <span class="fw-bold text-success">+EGP @Model.WalletRefundedAmount.ToString("N2")</span>
+                                </div>
+                                <div class="text-muted mt-2 mb-0">
+                                    @(Model.WalletRefundedAmount > 0m
+                                        ? $"Your full wallet payment (EGP {Model.WalletRefundedAmount:N2}) has been refunded."
+                                        : "No wallet debit was recorded before cancellation, so no refund was needed.")
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @* Right Column: Fee Breakdown, Partner, Timeline *@
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                    <div class="card-header bg-white py-3 border-bottom">
+                        <h2 class="h6 fw-bold text-dark mb-0">
+                            @(Model.OrderId.HasValue ? "Your Wallet & Fee Summary" : "Agreed Terms")
+                        </h2>
+                    </div>
+                    <div class="card-body p-4 small">
+                        @if (Model.OrderId.HasValue)
+                        {
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Your Swap Fee:</span>
+                                <span class="fw-semibold text-dark">EGP @Model.SwapPlatformFee.ToString("N2")</span>
+                            </div>
+                        }
+
+                        @if (Model.CashTopUp > 0m)
+                        {
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-orange fw-medium">Price difference (you pay @Model.OtherUserName):</span>
+                                <span class="fw-bold text-orange">+EGP @Model.CashTopUp.ToString("N2")</span>
+                            </div>
+                        }
+                        else if (Model.CashTopUp < 0m)
+                        {
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-success fw-medium">Price difference (@Model.OtherUserName pays you at completion):</span>
+                                <span class="fw-bold text-success">+EGP @Math.Abs(Model.CashTopUp).ToString("N2")</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Price difference:</span>
+                                <span class="text-muted">None (EGP 0.00)</span>
+                            </div>
+                        }
+
+                        @if (Model.OrderId.HasValue)
+                        {
+                            <hr class="my-2" />
+                            <div class="d-flex justify-content-between align-items-baseline mb-2">
+                                <span class="fw-bold text-dark">Total Due at Confirmation:</span>
+                                <span class="h5 fw-bold text-teal mb-0">EGP @Model.TotalAmountToPay.ToString("N2")</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">Available Wallet Balance:</span>
+                                <span id="swapWalletBalanceDisplay" class="fw-bold @(Model.HasSufficientFunds ? "text-success" : "text-danger")">
+                                    EGP @Model.WalletBalance.ToString("N2")
+                                </span>
+                            </div>
+                            @if (Model.TotalAmountToReceive > 0m)
+                            {
+                                <div class="p-2 px-3 rounded-2 bg-success-subtle border border-success-subtle mt-2">
+                                    <i class="bi bi-wallet2 text-success me-1"></i>
+                                    Credited when Completed: <strong>EGP @Model.TotalAmountToReceive.ToString("N2")</strong>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+
+                <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                    <div class="card-header bg-white py-3 border-bottom">
+                        <h2 class="h6 fw-bold text-dark mb-0">Swap Partner</h2>
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="rounded-circle bg-teal-subtle text-teal d-flex align-items-center justify-content-center fw-bold fs-5" style="width: 44px; height: 44px;">
+                                @(string.IsNullOrEmpty(Model.OtherUserName) ? "U" : Model.OtherUserName.Substring(0, 1).ToUpper())
+                            </div>
+                            <div>
+                                <div class="fw-bold text-dark">@Model.OtherUserName</div>
+                                <div class="d-flex align-items-center gap-1">
+                                    <partial name="_Stars" model="@Model.OtherUserRating" />
+                                </div>
+                                <div class="small text-muted"><i class="bi bi-geo-alt me-1"></i>@Model.OtherUserGovernorate</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                @if (Model.StatusHistories != null && Model.StatusHistories.Any())
+                {
+                    <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
+                        <div class="card-header bg-white py-3 border-bottom">
+                            <h2 class="h6 fw-bold text-dark mb-0">
+                                <i class="bi bi-clock-history text-teal me-2"></i>Order Timeline
+                            </h2>
+                        </div>
+                        <div class="card-body p-3">
+                            <partial name="_OrderTimeline" model="@Model.StatusHistories" />
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScripts" />
+}

@@ -1,5 +1,6 @@
 using SwapIt.BLL.DTOs.Fee;
 using SwapIt.DAL.Models;
+using SwapIt.DAL.Models.Enums;
 
 namespace SwapIt.BLL.Rules
 {
@@ -8,6 +9,7 @@ namespace SwapIt.BLL.Rules
         SaleFeeSnapshotDto CalculateSaleBuyer(decimal itemPrice, FeeSettings settings);
         SaleFeeDetailsDto CalculateSaleDetails(decimal itemPrice, FeeSettings settings);
         SwapFeeSnapshotDto CalculateSwap(decimal cashTopUp, FeeSettings settings);
+        SwapFeeSnapshotDto CalculateSwap(decimal cashTopUp, PriceDifferenceDirection direction, FeeSettings settings);
     }
 
     public class FeeCalculator : IFeeCalculator
@@ -48,11 +50,22 @@ namespace SwapIt.BLL.Rules
 
         public SwapFeeSnapshotDto CalculateSwap(decimal cashTopUp, FeeSettings settings)
         {
+            var direction = cashTopUp > 0m
+                ? PriceDifferenceDirection.OwnerReceives
+                : PriceDifferenceDirection.None;
+            return CalculateSwap(cashTopUp, direction, settings);
+        }
+
+        public SwapFeeSnapshotDto CalculateSwap(decimal cashTopUp, PriceDifferenceDirection direction, FeeSettings settings)
+        {
             if (cashTopUp < 0)
                 throw new ArgumentException("Cash top-up cannot be negative. Swaps only support zero or positive cash top-ups.", nameof(cashTopUp));
 
             var swapFee = Math.Round(settings.SwapFeePerParty, 2, MidpointRounding.AwayFromZero);
-            var topUp = Math.Round(cashTopUp, 2, MidpointRounding.AwayFromZero);
+            var (effectiveDirection, topUp) = PriceDifferenceRules.Resolve(direction, cashTopUp);
+
+            var proposerTopUp = effectiveDirection == PriceDifferenceDirection.OwnerReceives ? topUp : 0m;
+            var ownerTopUp = effectiveDirection == PriceDifferenceDirection.OwnerPays ? topUp : 0m;
 
             // Swap platform fee is a fixed amount per party and INCLUDES shipping.
             // Therefore, NO separate shipping fee is added for swaps (OrderParty.ShippingFee = 0).
@@ -65,15 +78,15 @@ namespace SwapIt.BLL.Rules
                 {
                     PlatformFee = swapFee,
                     ShippingFee = 0m,
-                    AmountToPay = Math.Round(swapFee + topUp, 2, MidpointRounding.AwayFromZero),
-                    AmountToReceive = 0m
+                    AmountToPay = Math.Round(swapFee + proposerTopUp, 2, MidpointRounding.AwayFromZero),
+                    AmountToReceive = ownerTopUp
                 },
                 Owner = new SwapPartyFeeDto
                 {
                     PlatformFee = swapFee,
                     ShippingFee = 0m,
-                    AmountToPay = swapFee,
-                    AmountToReceive = topUp
+                    AmountToPay = Math.Round(swapFee + ownerTopUp, 2, MidpointRounding.AwayFromZero),
+                    AmountToReceive = proposerTopUp
                 }
             };
         }

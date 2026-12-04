@@ -48,6 +48,8 @@ namespace SwapIt.BLL
             services.AddScoped<ISwapOrderService, SwapOrderService>();
             services.AddScoped<IReviewService, ReviewService>();
             services.AddScoped<IReportService, ReportService>();
+            services.AddScoped<IWalletService, WalletService>();
+            services.AddScoped<IWalletService, WalletService>();
 
             // Admin Services (Phase 4)
             services.AddScoped<IAdminDashboardService, AdminDashboardService>();
@@ -88,6 +90,8 @@ namespace SwapIt.BLL
             services.AddScoped<ISwapOrderService, SwapOrderService>();
             services.AddScoped<IReviewService, ReviewService>();
             services.AddScoped<IReportService, ReportService>();
+            services.AddScoped<IWalletService, WalletService>();
+            services.AddScoped<IWalletService, WalletService>();
 
             // Admin Services (Phase 4)
             services.AddScoped<IAdminDashboardService, AdminDashboardService>();

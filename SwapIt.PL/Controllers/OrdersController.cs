@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SwapIt.BLL.Common;
+using SwapIt.BLL.DTOs.Address;
 using SwapIt.BLL.DTOs.Order;
+using SwapIt.BLL.DTOs.Wallet;
 using SwapIt.BLL.Services.Interfaces;
 using SwapIt.DAL.Models;
 using SwapIt.DAL.Models.Enums;
@@ -19,11 +21,19 @@ namespace SwapIt.PL.Controllers
     {
         private readonly ISaleOrderService _saleOrderService;
         private readonly IReviewService _reviewService;
+        private readonly IAddressService _addressService;
+        private readonly IWalletService _walletService;
 
-        public OrdersController(ISaleOrderService saleOrderService, IReviewService reviewService)
+        public OrdersController(
+            ISaleOrderService saleOrderService,
+            IReviewService reviewService,
+            IAddressService addressService,
+            IWalletService walletService)
         {
             _saleOrderService = saleOrderService;
             _reviewService = reviewService;
+            _addressService = addressService;
+            _walletService = walletService;
         }
 
         [HttpGet]
@@ -51,11 +61,11 @@ namespace SwapIt.PL.Controllers
                 ListingImagePath = summary.ListingImagePath,
                 ItemPrice = summary.ItemPrice,
                 ShippingFee = summary.ShippingFee,
+                WalletBalance = summary.WalletBalance,
                 SellerName = summary.SellerName,
                 SellerGovernorate = summary.SellerGovernorate,
                 SavedAddresses = addresses,
-                SelectedAddressId = defaultAddress?.Id ?? Guid.Empty,
-                PaymentMethod = PaymentMethod.CashOnDelivery
+                SelectedAddressId = defaultAddress?.Id ?? Guid.Empty
             };
 
             return View(model);
@@ -64,6 +74,11 @@ namespace SwapIt.PL.Controllers
         [HttpPost]
         public async Task<IActionResult> Checkout(CheckoutViewModel model, CancellationToken ct)
         {
+            if (model.PaymentMethod.HasValue && model.PaymentMethod.Value != PaymentMethod.Wallet)
+            {
+                ModelState.AddModelError(string.Empty, "Wallet is the only supported payment method. Cash on Delivery and card payments are not accepted.");
+            }
+
             if (!ModelState.IsValid)
             {
                 await ReloadCheckoutSummaryAsync(model, ct);
@@ -75,9 +90,6 @@ namespace SwapIt.PL.Controllers
                 ListingId = model.ListingId,
                 DeliveryAddressId = model.SelectedAddressId,
                 PaymentMethod = model.PaymentMethod,
-                CardNumber = model.CardNumber,
-                CardExpiry = model.CardExpiry,
-                CardCvv = model.CardCvv,
                 Notes = model.Notes?.Trim()
             };
 
@@ -89,41 +101,19 @@ namespace SwapIt.PL.Controllers
                 return View(model);
             }
 
-            TempData["Success"] = "Order placed successfully!";
-            return RedirectToAction("Confirmation", new { id = res.Data.OrderId });
+            TempData["Success"] = $"Purchase placed (#{res.Data.OrderNumber})! Wallet debited EGP {res.Data.TotalAmount:N2}. Waiting for seller confirmation.";
+            return RedirectToAction(nameof(Details), new { id = res.Data.OrderId });
         }
 
         [HttpGet]
-        public async Task<IActionResult> Confirmation(Guid id, CancellationToken ct)
+        public IActionResult Confirmation(Guid id)
         {
             if (id == Guid.Empty)
             {
                 return NotFound();
             }
 
-            var res = await _saleOrderService.GetBuyerOrderDetailsAsync(id, CurrentUserId, ct);
-            if (!res.IsSuccess || res.Data == null)
-            {
-                return NotFound();
-            }
-
-            var order = res.Data;
-            var model = new OrderConfirmationViewModel
-            {
-                OrderId = order.OrderId,
-                OrderNumber = order.OrderNumber,
-                ListingId = order.ListingId,
-                ListingTitle = order.TitleSnapshot,
-                ListingImagePath = order.CoverImagePath,
-                ItemPrice = order.PriceSnapshot ?? 0m,
-                ShippingFee = order.ShippingFee,
-                TotalAmount = order.TotalPaid,
-                PaymentMethod = order.PaymentMethod,
-                DeliveryAddressSummary = $"{order.DeliveryAddress}, {order.DeliveryGovernorate}",
-                CreatedAt = order.CreatedAt
-            };
-
-            return View(model);
+            return RedirectToAction(nameof(Details), new { id });
         }
 
         [HttpGet]
@@ -170,71 +160,196 @@ namespace SwapIt.PL.Controllers
         [HttpGet]
         public async Task<IActionResult> Details(Guid id, CancellationToken ct)
         {
+            return await RenderUnifiedTransactionAsync(id, ct);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Transaction(Guid id, CancellationToken ct)
+        {
+            return await RenderUnifiedTransactionAsync(id, ct);
+        }
+
+        private async Task<IActionResult> RenderUnifiedTransactionAsync(Guid id, CancellationToken ct)
+        {
             if (id == Guid.Empty)
             {
                 return NotFound();
             }
 
-            var res = await _saleOrderService.GetBuyerOrderDetailsAsync(id, CurrentUserId, ct);
-            if (!res.IsSuccess || res.Data == null)
+            var buyerRes = await _saleOrderService.GetBuyerOrderDetailsAsync(id, CurrentUserId, ct);
+            if (buyerRes.IsSuccess && buyerRes.Data != null)
+            {
+                var hasReviewedRes = await _reviewService.HasUserReviewedOrderAsync(id, CurrentUserId, ct);
+                return View("Transaction", buyerRes.Data.ToTransactionViewModel(hasReviewedRes.Data));
+            }
+
+            var sellerRes = await _saleOrderService.GetSellerOrderDetailsAsync(id, CurrentUserId, ct);
+            if (sellerRes.IsSuccess && sellerRes.Data != null)
+            {
+                return View("Transaction", sellerRes.Data.ToTransactionViewModel());
+            }
+
+            return NotFound();
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> TransactionState(Guid id, CancellationToken ct)
+        {
+            if (id == Guid.Empty)
             {
                 return NotFound();
             }
 
-            var order = res.Data;
-            var hasReviewedRes = await _reviewService.HasUserReviewedOrderAsync(id, CurrentUserId, ct);
-
-            var model = new BuyerOrderDetailsViewModel
+            var buyerRes = await _saleOrderService.GetBuyerOrderDetailsAsync(id, CurrentUserId, ct);
+            if (buyerRes.IsSuccess && buyerRes.Data != null)
             {
-                OrderId = order.OrderId,
-                OrderNumber = order.OrderNumber,
-                Status = order.Status,
-                PaymentStatus = order.PaymentStatus,
-                PaymentMethod = order.PaymentMethod,
-                CreatedAt = order.CreatedAt,
-                CompletedAt = order.CompletedAt,
-                CancelReason = order.CancelReason,
-                ListingId = order.ListingId,
-                TitleSnapshot = order.TitleSnapshot,
-                CoverImagePath = order.CoverImagePath,
-                PriceSnapshot = order.PriceSnapshot,
-                ShippingFee = order.ShippingFee,
-                TotalPaid = order.TotalPaid,
-                CourierName = order.CourierName,
-                TrackingNumber = order.TrackingNumber,
-                ShippedAt = order.ShippedAt,
-                DeliveredAt = order.DeliveredAt,
-                SellerName = order.SellerName,
-                SellerGovernorate = order.SellerGovernorate,
-                SellerRating = order.SellerRating,
-                DeliveryAddress = order.DeliveryAddress,
-                DeliveryGovernorate = order.DeliveryGovernorate,
-                StatusHistories = order.StatusHistories.Select(h => h.ToEntity()).ToList(),
-                HasReviewed = hasReviewedRes.Data
-            };
+                var d = buyerRes.Data;
+                return Json(new
+                {
+                    status = d.Status.ToString(),
+                    paymentStatus = d.PaymentStatus.ToString(),
+                    buyerReceiptConfirmed = d.ReceiptConfirmed,
+                    courierName = d.CourierName,
+                    trackingNumber = d.TrackingNumber
+                });
+            }
 
-            return View(model);
+            var sellerRes = await _saleOrderService.GetSellerOrderDetailsAsync(id, CurrentUserId, ct);
+            if (sellerRes.IsSuccess && sellerRes.Data != null)
+            {
+                var s = sellerRes.Data;
+                return Json(new
+                {
+                    status = s.Status.ToString(),
+                    paymentStatus = s.PaymentStatus.ToString(),
+                    buyerReceiptConfirmed = s.BuyerReceiptConfirmed,
+                    courierName = s.CourierName,
+                    trackingNumber = s.TrackingNumber
+                });
+            }
+
+            return NotFound();
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Cancel(Guid id, [FromForm] string? cancelReason = null, CancellationToken ct = default)
         {
             var res = await _saleOrderService.BuyerCancelOrderAsync(id, CurrentUserId, cancelReason, ct);
-            return HandleResult(res, "Order cancelled.", "Details", new { id });
+            return HandleResult(res, "Order cancelled and wallet payment refunded.", "Details", new { id });
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ConfirmReceipt(Guid id, CancellationToken ct)
         {
             var res = await _saleOrderService.BuyerConfirmReceiptAsync(id, CurrentUserId, ct);
-            return HandleResult(res, "Item receipt confirmed. Thank you!", "Details", new { id });
+            return HandleResult(res, "Item receipt confirmed! Seller net proceeds have been settled.", "Details", new { id });
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RecordLateReceipt(Guid id, CancellationToken ct)
+        {
+            var res = await _saleOrderService.RecordLateSaleReceiptAsync(id, CurrentUserId, ct);
+            return HandleResult(res, "Late receipt confirmation recorded and audited.", "Details", new { id });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ReportProblem(Guid id, [FromForm] string problemNote, CancellationToken ct)
         {
             var res = await _saleOrderService.BuyerReportProblemAsync(id, CurrentUserId, problemNote, ct);
             return HandleResult(res, "Problem reported to customer support.", "Details", new { id });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddAddressInline(AddressFormViewModel model, CancellationToken ct = default)
+        {
+            if (!ModelState.IsValid)
+            {
+                var errors = ModelState.Values
+                    .SelectMany(v => v.Errors)
+                    .Select(e => e.ErrorMessage)
+                    .Where(m => !string.IsNullOrWhiteSpace(m))
+                    .ToList();
+                return Json(new { success = false, message = errors.FirstOrDefault() ?? "Please check the address fields.", errors });
+            }
+
+            var dto = new AddressDto
+            {
+                Label = model.Label.Trim(),
+                Governorate = model.Governorate.Trim(),
+                City = model.City.Trim(),
+                Street = model.Street.Trim(),
+                PhoneNumber = model.PhoneNumber.Trim(),
+                IsDefault = model.IsDefault
+            };
+
+            var res = await _addressService.CreateAsync(CurrentUserId, dto, ct);
+            if (!res.IsSuccess || res.Data == null)
+            {
+                return Json(new { success = false, message = res.Message, errors = new[] { res.Message } });
+            }
+
+            var created = res.Data;
+            return Json(new
+            {
+                success = true,
+                address = new
+                {
+                    id = created.Id,
+                    label = created.Label,
+                    governorate = created.Governorate,
+                    city = created.City,
+                    street = created.Street,
+                    phoneNumber = created.PhoneNumber,
+                    isDefault = created.IsDefault
+                }
+            });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> TopUpInline(Guid listingId, string testCardId, decimal amount, string? idempotencyKey, CancellationToken ct = default)
+        {
+            if (listingId == Guid.Empty)
+            {
+                return Json(new { success = false, message = "Listing not specified." });
+            }
+
+            var summaryRes = await _saleOrderService.GetCheckoutSummaryAsync(listingId, CurrentUserId, ct);
+            if (!summaryRes.IsSuccess || summaryRes.Data == null)
+            {
+                return Json(new { success = false, message = summaryRes.Message });
+            }
+
+            var topUpRes = await _walletService.TopUpFromCardAsync(CurrentUserId, new WalletCardOperationDto
+            {
+                TestCardId = testCardId,
+                Amount = amount,
+                IdempotencyKey = string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey.Trim()
+            }, ct);
+
+            if (!topUpRes.IsSuccess)
+            {
+                return Json(new { success = false, message = topUpRes.Message });
+            }
+
+            var newBalance = topUpRes.Value.NewBalance;
+            var totalDue = summaryRes.Data.TotalAmount;
+            var shortfall = Math.Max(0m, totalDue - newBalance);
+
+            return Json(new
+            {
+                success = true,
+                message = $"Added EGP {amount:N2} to your wallet. Available balance: EGP {newBalance:N2}. Click 'Pay with Wallet' to confirm payment.",
+                newBalance,
+                totalDue,
+                shortfall,
+                hasSufficientFunds = newBalance >= totalDue
+            });
         }
 
         private async Task ReloadCheckoutSummaryAsync(CheckoutViewModel model, CancellationToken ct)
@@ -246,6 +361,7 @@ namespace SwapIt.PL.Controllers
                 model.ListingImagePath = summaryRes.Data.ListingImagePath;
                 model.ItemPrice = summaryRes.Data.ItemPrice;
                 model.ShippingFee = summaryRes.Data.ShippingFee;
+                model.WalletBalance = summaryRes.Data.WalletBalance;
                 model.SellerName = summaryRes.Data.SellerName;
                 model.SellerGovernorate = summaryRes.Data.SellerGovernorate;
                 model.SavedAddresses = summaryRes.Data.SavedAddresses.Select(a => a.ToEntity()).ToList();

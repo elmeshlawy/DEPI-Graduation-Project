@@ -29,7 +29,7 @@
                     @if (!Model.MyConfirmed && Model.Status == SwapIt.DAL.Models.Enums.OrderStatus.AwaitingConfirmation)
                     {
                         <a asp-controller="SwapOrders" asp-action="Confirm" asp-route-id="@Model.OrderId" class="btn btn-accent shadow-xs">
-                            <i class="bi bi-check-circle me-1"></i>Confirm My Details
+                            <i class="bi bi-wallet2 me-1"></i>Pay with Wallet &amp; Confirm
                         </a>
                     }
 
@@ -62,7 +62,7 @@
                                 data-bs-toggle="modal" 
                                 data-bs-target="#confirmModal"
                                 data-confirm-title="Cancel Swap Order"
-                                data-confirm-message="Are you sure you want to cancel this swap order? Both listings will return to their active state."
+                                data-confirm-message="Are you sure you want to cancel this swap order? Both listings will return to their active state and any wallet payments will be refunded."
                                 data-confirm-action="@Url.Action("Cancel", "SwapOrders", new { id = Model.OrderId })"
                                 data-confirm-btn-text="Cancel Order"
                                 data-confirm-btn-class="btn-danger">
@@ -139,10 +139,16 @@
                                             <i class="bi bi-check2-circle me-1"></i>You confirmed receipt
                                         </span>
                                     }
-                                    else
+                                    else if (Model.Status == SwapIt.DAL.Models.Enums.OrderStatus.Delivered)
                                     {
                                         <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle small">
-                                            Awaiting your receipt confirmation
+                                            Delivered &mdash; confirm receipt
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-light text-muted border small">
+                                            Pending delivery
                                         </span>
                                     }
                                 </div>

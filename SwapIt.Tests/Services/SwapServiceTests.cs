@@ -579,6 +579,7 @@ namespace SwapIt.Tests.Services
             public IAuditLogRepository AuditLogs => throw new NotImplementedException();
             public ICategoryRepository Categories => throw new NotImplementedException();
             public IGenericRepository<Report> Reports => throw new NotImplementedException();
+            public IWalletRepository Wallets => throw new NotImplementedException();
 
             public bool HasActiveTransaction { get; private set; }
 
@@ -654,6 +655,11 @@ namespace SwapIt.Tests.Services
                     _data.Add(entity);
                     return Task.CompletedTask;
                 }
+                public Task<bool> HasActiveOrderForListingAsync(Guid listingId, CancellationToken ct = default) =>
+                    Task.FromResult(_data.Any(o =>
+                        o.OrderItems.Any(i => i.ListingId == listingId && i.IsActive) &&
+                        o.Status != OrderStatus.Cancelled &&
+                        o.Status != OrderStatus.Completed));
             }
 
             private sealed class FakeNotificationRepo

@@ -127,14 +127,23 @@
                         {
                             <div class="col-md-6">
                                 <div class="p-3 rounded-3 border bg-light-subtle h-100">
-                                    <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                                         <span class="badge bg-teal-subtle text-teal border border-teal-subtle text-uppercase">
                                             @party.Role
                                         </span>
-                                        <span class="small @(party.DetailsConfirmed ? "text-success" : "text-muted")">
-                                            <i class="bi @(party.DetailsConfirmed ? "bi-check-circle-fill" : "bi-clock") me-1"></i>
-                                            @(party.DetailsConfirmed ? "Details Confirmed" : "Confirmation Pending")
-                                        </span>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            <span class="badge text-wrap @(party.DetailsConfirmed ? "bg-success-subtle text-success border border-success-subtle" : "bg-light text-muted border") small">
+                                                <i class="bi @(party.DetailsConfirmed ? "bi-check-circle-fill" : "bi-clock") me-1"></i>
+                                                @(party.DetailsConfirmed ? "Address & Payment Confirmed" : "Confirmation Pending")
+                                            </span>
+                                            @if (Model.Type == OrderType.Swap || party.Role == PartyRole.Buyer)
+                                            {
+                                                <span class="badge text-wrap @(party.ReceiptConfirmed ? "bg-success-subtle text-success border border-success-subtle" : "bg-light text-muted border") small">
+                                                    <i class="bi @(party.ReceiptConfirmed ? "bi-box2-heart-fill" : "bi-hourglass-split") me-1"></i>
+                                                    @(party.ReceiptConfirmed ? "Item Received" : "Receipt Pending")
+                                                </span>
+                                            }
+                                        </div>
                                     </div>
 
                                     <h3 class="h6 fw-bold text-dark mb-1">@party.FullName</h3>
@@ -177,15 +186,100 @@
             </div>
 
             <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
-                <div class="card-header bg-white py-3 border-bottom">
+                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
                     <h2 class="h6 fw-bold text-dark mb-0">
-                        <i class="bi bi-truck text-teal me-2"></i>Courier & Dispatch Info
+                        <i class="bi bi-truck text-teal me-2"></i>Courier &amp; Dispatch Info
                     </h2>
+                    @if (Model.IsHistoricalCustomCourier)
+                    {
+                        <span class="badge bg-light text-muted border small">Historical courier: @Model.CourierName</span>
+                    }
                 </div>
                 <div class="card-body p-3 p-md-4">
-                    @if (Model.IsReadOnly)
+                    @if (Model.Status == OrderStatus.Confirmed)
                     {
-                        <div class="row g-3">
+                        <form asp-area="Admin" asp-controller="Orders" asp-action="Dispatch" method="post" novalidate id="adminDispatchForm">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="OrderId" value="@Model.OrderId" />
+
+                            <div class="row g-3 align-items-start">
+                                <div class="col-sm-4">
+                                    <label asp-for="CourierName" class="form-label small fw-semibold text-muted">Select courier <span class="text-danger">*</span></label>
+                                    <select asp-for="CourierName" class="form-select form-select-sm" id="adminCourierSelect">
+                                        <option value="">-- Select courier --</option>
+                                        @foreach (var courier in SwapIt.BLL.Rules.CourierCatalog.ApprovedCouriers)
+                                        {
+                                            <option value="@courier">@courier</option>
+                                        }
+                                    </select>
+                                    <span asp-validation-for="CourierName" class="text-danger small d-block mt-1"></span>
+                                </div>
+                                <div class="col-sm-5">
+                                    <label asp-for="TrackingNumber" class="form-label small fw-semibold text-muted">Tracking Number <span class="text-danger">*</span></label>
+                                    <input asp-for="TrackingNumber" class="form-control form-control-sm font-monospace" id="adminTrackingInput" placeholder="e.g. TRK-8823901" />
+                                    <span asp-validation-for="TrackingNumber" class="text-danger small d-block mt-1"></span>
+                                </div>
+                                <div class="col-sm-3 d-grid" style="padding-top: 1.75rem;">
+                                    <button type="submit" class="btn btn-teal btn-sm shadow-xs" id="dispatchOrderBtn">
+                                        <i class="bi bi-send-check me-1"></i> Save &amp; Mark as Shipped
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    }
+                    else if (Model.Status == OrderStatus.Shipped)
+                    {
+                        <div class="row g-3 mb-3 pb-3 border-bottom align-items-center">
+                            <div class="col-sm-4">
+                                <span class="small text-muted d-block">Courier Partner</span>
+                                <strong class="text-dark">@(string.IsNullOrEmpty(Model.CourierName) ? "None assigned" : Model.CourierName)</strong>
+                            </div>
+                            <div class="col-sm-4">
+                                <span class="small text-muted d-block">Tracking Number</span>
+                                <strong class="font-monospace text-teal">@(string.IsNullOrEmpty(Model.TrackingNumber) ? "None" : Model.TrackingNumber)</strong>
+                            </div>
+                            <div class="col-sm-4 text-sm-end">
+                                <form asp-area="Admin" asp-controller="Orders" asp-action="MarkDelivered" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="OrderId" value="@Model.OrderId" />
+                                    <button type="submit" class="btn btn-success btn-sm shadow-xs" id="markDeliveredBtn">
+                                        <i class="bi bi-box-seam me-1"></i> Mark as Delivered
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <form asp-area="Admin" asp-controller="Orders" asp-action="UpdateCourierInfo" method="post" novalidate>
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="OrderId" value="@Model.OrderId" />
+                            <div class="row g-3 align-items-start">
+                                <div class="col-sm-5">
+                                    <label asp-for="CourierName" class="form-label small fw-semibold text-muted">Select courier</label>
+                                    <select asp-for="CourierName" class="form-select form-select-sm">
+                                        <option value="">-- Select courier --</option>
+                                        @foreach (var courier in SwapIt.BLL.Rules.CourierCatalog.ApprovedCouriers)
+                                        {
+                                            <option value="@courier">@courier</option>
+                                        }
+                                    </select>
+                                    <span asp-validation-for="CourierName" class="text-danger small d-block mt-1"></span>
+                                </div>
+                                <div class="col-sm-5">
+                                    <label asp-for="TrackingNumber" class="form-label small fw-semibold text-muted">Update Tracking Number</label>
+                                    <input asp-for="TrackingNumber" class="form-control form-control-sm font-monospace" placeholder="e.g. TRK-8823901" />
+                                    <span asp-validation-for="TrackingNumber" class="text-danger small d-block mt-1"></span>
+                                </div>
+                                <div class="col-sm-2 d-grid" style="padding-top: 1.75rem;">
+                                    <button type="submit" class="btn btn-outline-teal btn-sm">
+                                        <i class="bi bi-save me-1"></i> Save
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    }
+                    else if (Model.IsReadOnly || Model.Status == OrderStatus.Delivered)
+                    {
+                        <div class="row g-3 align-items-center">
                             <div class="col-sm-6">
                                 <span class="small text-muted d-block">Courier Partner</span>
                                 <strong class="text-dark">@(string.IsNullOrEmpty(Model.CourierName) ? "None assigned" : Model.CourierName)</strong>
@@ -194,30 +288,45 @@
                                 <span class="small text-muted d-block">Tracking Number</span>
                                 <strong class="font-monospace text-teal">@(string.IsNullOrEmpty(Model.TrackingNumber) ? "None" : Model.TrackingNumber)</strong>
                             </div>
+                            @if (Model.Type == OrderType.Swap && Model.Status == OrderStatus.Delivered)
+                            {
+                                var confirmedCount = Model.Parties.Count(p => p.ReceiptConfirmed);
+                                <div class="col-12">
+                                    <div class="alert alert-info small mb-0 py-2">
+                                        <div class="fw-semibold mb-1">
+                                            <i class="bi bi-info-circle me-1"></i>
+                                            Receipt confirmations: <strong>@confirmedCount of @Model.Parties.Count</strong> participants confirmed. Waiting for both participants to confirm receipt.
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-3">
+                                            @foreach (var p in Model.Parties)
+                                            {
+                                                <span>
+                                                    <strong>@p.Role (@p.FullName):</strong>
+                                                    @(p.ReceiptConfirmed ? "Item Received" : "Receipt Pending")
+                                                </span>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                            else if (Model.Type == OrderType.Sale && Model.Status == OrderStatus.Delivered)
+                            {
+                                var buyerParty = Model.Parties.FirstOrDefault(p => p.Role == PartyRole.Buyer);
+                                <div class="col-12">
+                                    <div class="alert alert-info small mb-0 py-2">
+                                        <i class="bi bi-info-circle me-1"></i>
+                                        Buyer receipt status: <strong>@(buyerParty?.ReceiptConfirmed == true ? "Item Received" : "Receipt Pending")</strong>. Order completes automatically when the buyer confirms receipt.
+                                    </div>
+                                </div>
+                            }
                         </div>
                     }
                     else
                     {
-                        <form asp-area="Admin" asp-controller="Orders" asp-action="UpdateCourierInfo" method="post">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="OrderId" value="@Model.OrderId" />
-
-                            <div class="row g-3 align-items-end">
-                                <div class="col-sm-5">
-                                    <label asp-for="CourierName" class="form-label small fw-semibold text-muted"></label>
-                                    <input asp-for="CourierName" class="form-control form-control-sm" placeholder="e.g. Bosta, Aramex, Mylerz" required />
-                                </div>
-                                <div class="col-sm-5">
-                                    <label asp-for="TrackingNumber" class="form-label small fw-semibold text-muted"></label>
-                                    <input asp-for="TrackingNumber" class="form-control form-control-sm font-monospace" placeholder="e.g. TRK-8823901" required />
-                                </div>
-                                <div class="col-sm-2">
-                                    <button type="submit" class="btn btn-teal btn-sm shadow-xs w-100">
-                                        <i class="bi bi-save me-1"></i> Save
-                                    </button>
-                                </div>
-                            </div>
-                        </form>
+                        <div class="text-muted small">
+                            <i class="bi bi-clock-history me-1"></i>
+                            Courier assignment and dispatch become available once the order reaches <strong>Confirmed</strong>.
+                        </div>
                     }
                 </div>
             </div>
@@ -268,44 +377,69 @@
                             <button type="submit" class="btn btn-teal btn-sm shadow-xs w-100" @(Model.AvailableNextStatuses.Any() ? "" : "disabled")>
                                 <i class="bi bi-check2-circle me-1"></i> Update Order Status
                             </button>
+                            <div class="form-text small mt-2 mb-0">
+                                Orders cannot be manually marked as Completed by admin; completion requires participant receipt confirmation.
+                            </div>
                         </form>
                     }
                 </div>
             </div>
 
             <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
-                <div class="card-header bg-white py-3 border-bottom">
+                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
                     <h2 class="h6 fw-bold text-dark mb-0">
                         <i class="bi bi-credit-card text-teal me-2"></i>Payment Status
                     </h2>
+                    @if (Model.IsWalletManagedPayment)
+                    {
+                        <span class="badge bg-teal-subtle text-teal border border-teal-subtle small">Ledger Derived</span>
+                    }
                 </div>
                 <div class="card-body p-3 p-md-4">
-                    <form asp-area="Admin" asp-controller="Orders" asp-action="UpdatePaymentStatus" method="post">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="OrderId" value="@Model.OrderId" />
-
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold text-muted">Payment Method</label>
+                    @if (Model.IsWalletManagedPayment)
+                    {
+                        <div class="mb-2">
+                            <span class="small fw-semibold text-muted d-block">Payment Method</span>
                             <div class="small fw-bold text-dark">@Model.PaymentMethod</div>
                         </div>
-
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold text-muted">Payment Status</label>
-                            <select name="NewPaymentStatus" class="form-select form-select-sm" @(Model.IsReadOnly ? "disabled" : "")>
-                                @foreach (PaymentStatus ps in Enum.GetValues(typeof(PaymentStatus)))
-                                {
-                                    <option value="@((int)ps)" selected="@(Model.PaymentStatus == ps)">@ps</option>
-                                }
-                            </select>
+                        <div class="mb-2">
+                            <span class="small fw-semibold text-muted d-block">Derived Payment Status</span>
+                            <div class="mt-1"><partial name="_StatusBadge" model="@Model.PaymentStatus" /></div>
                         </div>
+                        <div class="p-2 bg-light border rounded-2 small text-muted mb-0" id="adminWalletLedgerSummary">
+                            <i class="bi bi-wallet2 text-teal me-1"></i>
+                            @(string.IsNullOrWhiteSpace(Model.PaymentLedgerSummary) ? "Derived automatically from wallet transactions." : Model.PaymentLedgerSummary)
+                        </div>
+                    }
+                    else
+                    {
+                        <form asp-area="Admin" asp-controller="Orders" asp-action="UpdatePaymentStatus" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="OrderId" value="@Model.OrderId" />
 
-                        @if (!Model.IsReadOnly)
-                        {
-                            <button type="submit" class="btn btn-outline-teal btn-sm w-100">
-                                <i class="bi bi-arrow-repeat me-1"></i> Update Payment Status
-                            </button>
-                        }
-                    </form>
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold text-muted">Payment Method</label>
+                                <div class="small fw-bold text-dark">@Model.PaymentMethod</div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold text-muted">Payment Status</label>
+                                <select name="NewPaymentStatus" class="form-select form-select-sm" @(Model.IsReadOnly ? "disabled" : "")>
+                                    @foreach (PaymentStatus ps in Enum.GetValues(typeof(PaymentStatus)))
+                                    {
+                                        <option value="@((int)ps)" selected="@(Model.PaymentStatus == ps)">@ps</option>
+                                    }
+                                </select>
+                            </div>
+
+                            @if (!Model.IsReadOnly)
+                            {
+                                <button type="submit" class="btn btn-outline-teal btn-sm w-100">
+                                    <i class="bi bi-arrow-repeat me-1"></i> Update Payment Status
+                                </button>
+                            }
+                        </form>
+                    }
                 </div>
             </div>
 

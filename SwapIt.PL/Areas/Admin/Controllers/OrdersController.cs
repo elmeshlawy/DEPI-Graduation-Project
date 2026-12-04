@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using SwapIt.BLL.Common;
 using SwapIt.BLL.DTOs.Admin;
+using SwapIt.BLL.Rules;
 using SwapIt.BLL.Services.Interfaces;
 using SwapIt.DAL.Models.Enums;
 using SwapIt.PL.Areas.Admin.Extensions;
@@ -184,26 +185,113 @@ namespace SwapIt.PL.Areas.Admin.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> UpdateCourierInfo(Guid orderId, string courierName, string trackingNumber, string? returnUrl, CancellationToken ct = default)
+        public async Task<IActionResult> Dispatch(Guid orderId, string? courierName, string? trackingNumber, string? returnUrl, CancellationToken ct = default)
         {
             if (orderId == Guid.Empty)
             {
                 return NotFound();
             }
 
-            _logger.LogInformation("Admin {AdminId} updating courier for order {OrderId}: {Courier} / {Tracking}", CurrentUserId, orderId, courierName, trackingNumber);
+            if (!CourierCatalog.TryNormalize(courierName, out var normalizedCourier))
+            {
+                ModelState.AddModelError(nameof(AdminOrderDetailsViewModel.CourierName), "Please select an approved courier (Bosta, Aramex, or Mylerz).");
+            }
 
-            var result = await _adminOrderService.UpdateCourierInfoAsync(CurrentUserId, orderId, courierName, trackingNumber, ct);
+            if (string.IsNullOrWhiteSpace(trackingNumber) || trackingNumber.Trim().Length < 2 || trackingNumber.Trim().Length > 100)
+            {
+                ModelState.AddModelError(nameof(AdminOrderDetailsViewModel.TrackingNumber), "Tracking number is required (2 to 100 characters).");
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return await RedisplayDetailsWithShippingDraftAsync(orderId, courierName, trackingNumber, ct);
+            }
+
+            _logger.LogInformation("Admin {AdminId} dispatching order {OrderId} via {Courier} / {Tracking}", CurrentUserId, orderId, normalizedCourier, trackingNumber!.Trim());
+
+            var result = await _adminOrderService.DispatchOrderAsync(CurrentUserId, orderId, normalizedCourier, trackingNumber.Trim(), ct: ct);
+            if (!result.IsSuccess)
+            {
+                HandleFailure(result);
+                return await RedisplayDetailsWithShippingDraftAsync(orderId, courierName, trackingNumber, ct);
+            }
+
+            TempData["Success"] = $"Shipping details saved and order marked as Shipped via {normalizedCourier}.";
+            return RedirectToLocalOrFallback(returnUrl, nameof(Details), new { id = orderId });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MarkDelivered(Guid orderId, string? returnUrl, CancellationToken ct = default)
+        {
+            if (orderId == Guid.Empty)
+            {
+                return NotFound();
+            }
+
+            var result = await _adminOrderService.UpdateStatusAsync(CurrentUserId, orderId, OrderStatus.Delivered, "Marked as delivered by admin.", ct: ct);
             if (!result.IsSuccess)
             {
                 HandleFailure(result);
             }
             else
             {
-                TempData["Success"] = "Courier and tracking details saved successfully.";
+                TempData["Success"] = "Order marked as Delivered. Participants can now confirm receipt.";
             }
 
             return RedirectToLocalOrFallback(returnUrl, nameof(Details), new { id = orderId });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateCourierInfo(Guid orderId, string? courierName, string? trackingNumber, string? returnUrl, CancellationToken ct = default)
+        {
+            if (orderId == Guid.Empty)
+            {
+                return NotFound();
+            }
+
+            if (!CourierCatalog.TryNormalize(courierName, out var normalizedCourier))
+            {
+                ModelState.AddModelError(nameof(AdminOrderDetailsViewModel.CourierName), "Please select an approved courier (Bosta, Aramex, or Mylerz).");
+            }
+
+            if (string.IsNullOrWhiteSpace(trackingNumber) || trackingNumber.Trim().Length < 2 || trackingNumber.Trim().Length > 100)
+            {
+                ModelState.AddModelError(nameof(AdminOrderDetailsViewModel.TrackingNumber), "Tracking number is required (2 to 100 characters).");
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return await RedisplayDetailsWithShippingDraftAsync(orderId, courierName, trackingNumber, ct);
+            }
+
+            _logger.LogInformation("Admin {AdminId} updating courier for order {OrderId}: {Courier} / {Tracking}", CurrentUserId, orderId, normalizedCourier, trackingNumber!.Trim());
+
+            var result = await _adminOrderService.UpdateCourierInfoAsync(CurrentUserId, orderId, normalizedCourier, trackingNumber.Trim(), ct);
+            if (!result.IsSuccess)
+            {
+                HandleFailure(result);
+                return await RedisplayDetailsWithShippingDraftAsync(orderId, courierName, trackingNumber, ct);
+            }
+
+            TempData["Success"] = "Courier and tracking details saved successfully.";
+            return RedirectToLocalOrFallback(returnUrl, nameof(Details), new { id = orderId });
+        }
+
+        private async Task<IActionResult> RedisplayDetailsWithShippingDraftAsync(Guid orderId, string? courierName, string? trackingNumber, CancellationToken ct)
+        {
+            var detailsResult = await _adminOrderService.GetOrderDetailsAsync(CurrentUserId, orderId, ct);
+            if (!detailsResult.IsSuccess)
+            {
+                HandleFailure(detailsResult);
+                return RedirectToAction(nameof(Index));
+            }
+
+            var vm = detailsResult.Value.ToViewModel();
+            vm.CourierName = courierName;
+            vm.TrackingNumber = trackingNumber;
+            return View(nameof(Details), vm);
         }
 
         [HttpPost]

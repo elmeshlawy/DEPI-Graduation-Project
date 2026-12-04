@@ -16,6 +16,17 @@ namespace SwapIt.BLL.Rules
             decimal cashTopUpOffered,
             IReadOnlyCollection<Guid>? targetAcceptedCategoryIds = null)
         {
+            return Validate(targetListing, offeredListing, proposerId, cashTopUpOffered, direction: null, targetAcceptedCategoryIds);
+        }
+
+        public static Result Validate(
+            Listing targetListing,
+            Listing offeredListing,
+            Guid proposerId,
+            decimal cashTopUpOffered,
+            PriceDifferenceDirection? direction,
+            IReadOnlyCollection<Guid>? targetAcceptedCategoryIds = null)
+        {
             if (targetListing == null)
             {
                 return Result.Fail(ErrorCode.NotFound, "Target listing not found.");
@@ -64,7 +75,17 @@ namespace SwapIt.BLL.Rules
 
             if (cashTopUpOffered < 0)
             {
-                return Result.Fail(ErrorCode.ValidationError, "Cash top-up cannot be negative.");
+                return Result.Fail(ErrorCode.ValidationError, "Price difference cannot be negative.");
+            }
+
+            if (direction.HasValue && !Enum.IsDefined(typeof(PriceDifferenceDirection), direction.Value))
+            {
+                return Result.Fail(ErrorCode.ValidationError, "Please select a valid price difference option.");
+            }
+
+            if (direction is PriceDifferenceDirection.OwnerPays or PriceDifferenceDirection.OwnerReceives && cashTopUpOffered <= 0)
+            {
+                return Result.Fail(ErrorCode.ValidationError, "Please enter a positive price difference amount greater than EGP 0.");
             }
 
             // BR-06: Category matching

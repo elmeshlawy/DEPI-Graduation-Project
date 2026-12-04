@@ -456,6 +456,9 @@ namespace SwapIt.DAL.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("PriceDifferenceDirection")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -657,6 +660,9 @@ namespace SwapIt.DAL.Migrations
 
                     b.Property<string>("PaymentStatus")
                         .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PriceDifferenceDirection")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("ProblemNote")
@@ -1016,6 +1022,9 @@ namespace SwapIt.DAL.Migrations
                     b.Property<Guid>("OfferedListingId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("PriceDifferenceDirection")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid>("ProposerId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1045,6 +1054,121 @@ namespace SwapIt.DAL.Migrations
                         .HasFilter("[Status] = 'Pending'");
 
                     b.ToTable("SwapProposals");
+                });
+
+            modelBuilder.Entity("SwapIt.DAL.Models.Wallet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Balance")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("Wallets", t =>
+                        {
+                            t.HasCheckConstraint("CK_Wallet_Balance", "[Balance] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("SwapIt.DAL.Models.WalletTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("BalanceAfter")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("CardBrand")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("CardLast4")
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("WalletId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("Reference")
+                        .IsUnique();
+
+                    b.HasIndex("WalletId", "CreatedAt");
+
+                    b.HasIndex("WalletId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
+
+                    b.HasIndex("WalletId", "OrderId", "Type")
+                        .IsUnique()
+                        .HasFilter("[OrderId] IS NOT NULL");
+
+                    b.ToTable("WalletTransactions", t =>
+                        {
+                            t.HasCheckConstraint("CK_WalletTransaction_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_WalletTransaction_BalanceAfter", "[BalanceAfter] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -1388,6 +1512,35 @@ namespace SwapIt.DAL.Migrations
                     b.Navigation("TargetListing");
                 });
 
+            modelBuilder.Entity("SwapIt.DAL.Models.Wallet", b =>
+                {
+                    b.HasOne("SwapIt.DAL.Models.ApplicationUser", "User")
+                        .WithOne("Wallet")
+                        .HasForeignKey("SwapIt.DAL.Models.Wallet", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SwapIt.DAL.Models.WalletTransaction", b =>
+                {
+                    b.HasOne("SwapIt.DAL.Models.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SwapIt.DAL.Models.Wallet", "Wallet")
+                        .WithMany("Transactions")
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("Wallet");
+                });
+
             modelBuilder.Entity("SwapIt.DAL.Models.ApplicationUser", b =>
                 {
                     b.Navigation("Addresses");
@@ -1411,6 +1564,8 @@ namespace SwapIt.DAL.Migrations
                     b.Navigation("ReviewsReceived");
 
                     b.Navigation("SwapProposals");
+
+                    b.Navigation("Wallet");
                 });
 
             modelBuilder.Entity("SwapIt.DAL.Models.Category", b =>
@@ -1444,6 +1599,11 @@ namespace SwapIt.DAL.Migrations
                     b.Navigation("OrderStatusHistories");
 
                     b.Navigation("Reviews");
+                });
+
+            modelBuilder.Entity("SwapIt.DAL.Models.Wallet", b =>
+                {
+                    b.Navigation("Transactions");
                 });
 #pragma warning restore 612, 618
         }

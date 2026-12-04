@@ -61,6 +61,7 @@ namespace SwapIt.DAL
             services.AddScoped<IAuditLogRepository, AuditLogRepository>();
             services.AddScoped<ISettingsRepository, SettingsRepository>();
             services.AddScoped<ICategoryRepository, CategoryRepository>();
+            services.AddScoped<IWalletRepository, WalletRepository>();
 
             // Scoped Unit of Work: coordinates repository transactions per HTTP request
             services.AddScoped<IUnitOfWork, UnitOfWork>();

@@ -98,6 +98,8 @@ namespace SwapIt.PL.ViewModels.Admin
         public OrderStatus Status { get; set; }
         public PaymentMethod PaymentMethod { get; set; }
         public PaymentStatus PaymentStatus { get; set; }
+        public bool IsWalletManagedPayment { get; set; }
+        public string PaymentLedgerSummary { get; set; } = string.Empty;
         public decimal? CommissionPercent { get; set; }
         public string? CancelReason { get; set; }
         public string? CancelledByName { get; set; }
@@ -112,13 +114,17 @@ namespace SwapIt.PL.ViewModels.Admin
         public bool IsReadOnly => Status == OrderStatus.Completed || Status == OrderStatus.Cancelled;
 
         // Courier form fields
-        [Display(Name = "Courier Name")]
+        [Display(Name = "Select courier")]
         [StringLength(100)]
         public string? CourierName { get; set; }
 
         [Display(Name = "Tracking Number")]
         [StringLength(100)]
         public string? TrackingNumber { get; set; }
+
+        public bool IsHistoricalCustomCourier =>
+            !string.IsNullOrWhiteSpace(CourierName) &&
+            !SwapIt.BLL.Rules.CourierCatalog.IsValid(CourierName);
 
         // Status update
         public OrderStatus NewStatus { get; set; }

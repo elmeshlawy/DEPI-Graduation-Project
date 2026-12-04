@@ -34,6 +34,7 @@ namespace SwapIt.DAL.Repositories.Implementations
         private ISettingsRepository? _settings;
         private ICategoryRepository? _categories;
         private IGenericRepository<Report>? _reports;
+        private IWalletRepository? _wallets;
 
         public UnitOfWork(AppDbContext context)
         {
@@ -53,6 +54,7 @@ namespace SwapIt.DAL.Repositories.Implementations
         public ISettingsRepository Settings => _settings ??= new SettingsRepository(_context);
         public ICategoryRepository Categories => _categories ??= new CategoryRepository(_context);
         public IGenericRepository<Report> Reports => _reports ??= new GenericRepository<Report>(_context);
+        public IWalletRepository Wallets => _wallets ??= new WalletRepository(_context);
 
         public IGenericRepository<T> Repository<T>() where T : class
         {
@@ -125,6 +127,11 @@ namespace SwapIt.DAL.Repositories.Implementations
                     _transaction = null;
                 }
             }
+        }
+
+        public void ClearChangeTracker()
+        {
+            _context.ChangeTracker.Clear();
         }
 
         public async ValueTask DisposeAsync()

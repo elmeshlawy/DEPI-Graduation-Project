@@ -42,10 +42,16 @@ namespace SwapIt.DAL.Repositories.Implementations
             string? sortBy,
             int page,
             int pageSize,
+            Guid? excludeOwnerId = null,
             CancellationToken ct = default)
         {
             // Only Active listings are public and trade-eligible (BR-03)
             var q = _set.AsNoTracking().Where(l => l.Status == ListingStatus.Active);
+
+            if (excludeOwnerId.HasValue && excludeOwnerId.Value != Guid.Empty)
+            {
+                q = q.Where(l => l.OwnerId != excludeOwnerId.Value);
+            }
 
             if (!string.IsNullOrWhiteSpace(query))
             {

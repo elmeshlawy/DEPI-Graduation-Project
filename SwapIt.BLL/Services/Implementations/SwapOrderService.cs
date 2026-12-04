@@ -10,6 +10,7 @@ using SwapIt.DAL.Models.Enums;
 using SwapIt.DAL.Repositories.Interfaces;
 using System;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -20,17 +21,20 @@ namespace SwapIt.BLL.Services.Implementations
         private readonly IUnitOfWork _uow;
         private readonly IOrderLifecycleService _orderLifecycleService;
         private readonly INotificationService _notificationService;
+        private readonly IWalletService _walletService;
         private readonly TimeProvider _timeProvider;
 
         public SwapOrderService(
             IUnitOfWork uow,
             IOrderLifecycleService orderLifecycleService,
             INotificationService notificationService,
+            IWalletService walletService,
             TimeProvider timeProvider)
         {
             _uow = uow;
             _orderLifecycleService = orderLifecycleService;
             _notificationService = notificationService;
+            _walletService = walletService;
             _timeProvider = timeProvider;
         }
 
@@ -84,9 +88,8 @@ namespace SwapIt.BLL.Services.Implementations
                 IsDefault = a.IsDefault
             }).ToList();
 
-            var cashTopUp = order.CashTopUp ?? 0m;
-            // Proposer pays top-up (+), Owner receives top-up (-)
-            var effectiveCashTopUp = myParty.Role == PartyRole.Proposer ? cashTopUp : -cashTopUp;
+            var (orderDirection, _) = PriceDifferenceRules.Resolve(order);
+            var effectiveCashTopUp = ComputeEffectiveCashTopUp(myParty);
 
             decimal otherRating = 5.0m;
             if (otherParty != null)
@@ -94,6 +97,8 @@ namespace SwapIt.BLL.Services.Implementations
                 var (avg, _) = await _uow.Reviews.GetUserRatingStatsAsync(otherParty.UserId, ct);
                 otherRating = avg > 0 ? avg : 5.0m;
             }
+
+            var wallet = await _walletService.EnsureWalletAsync(userId, ct);
 
             var dto = new SwapOrderConfirmContextDto
             {
@@ -115,9 +120,11 @@ namespace SwapIt.BLL.Services.Implementations
 
                 SwapPlatformFee = myParty.PlatformFee,
                 ShippingFee = 0m, // Shipping is included in swap fee
+                PriceDifferenceDirection = orderDirection,
                 CashTopUp = effectiveCashTopUp,
                 TotalAmountToPay = myParty.AmountToPay,
                 TotalAmountToReceive = myParty.AmountToReceive,
+                WalletBalance = wallet.Balance,
 
                 SavedAddresses = addressDtos
             };
@@ -127,108 +134,206 @@ namespace SwapIt.BLL.Services.Implementations
 
         public async Task<Result> ConfirmSwapOrderDetailsAsync(ConfirmSwapOrderDto dto, Guid userId, CancellationToken ct = default)
         {
-            var order = await _uow.SwapOrders.GetSwapOrderForConfirmationAsync(dto.OrderId, userId, track: true, ct);
-            if (order == null)
+            if (dto.PaymentMethod.HasValue && dto.PaymentMethod.Value != PaymentMethod.Wallet)
             {
-                return Result.Fail(ErrorCode.NotFound, "Swap order not found.");
+                return Result.Fail(
+                    ErrorCode.ValidationError,
+                    "Wallet is the only supported payment method for swap orders. Cash and direct card payments are not accepted.");
             }
 
-            if (order.Status != OrderStatus.AwaitingConfirmation)
+            var hasAmbientTx = _uow.HasActiveTransaction;
+            if (!hasAmbientTx)
             {
-                return Result.Fail(ErrorCode.InvalidOperation, $"Cannot confirm details for an order in '{order.Status}' status.");
+                await _uow.BeginTransactionAsync(ct);
             }
 
-            var address = await _uow.Addresses.GetByIdAsync(dto.DeliveryAddressId, ct);
-            if (address == null || address.UserId != userId)
+            try
             {
-                return Result.Fail(ErrorCode.ValidationError, "Selected delivery address was not found in your saved addresses.");
-            }
-
-            var myParty = order.OrderParties.FirstOrDefault(p => p.UserId == userId);
-            if (myParty == null)
-            {
-                return Result.Fail(ErrorCode.NotFound, "Party record not found.");
-            }
-
-            if (myParty.DetailsConfirmed)
-                return Result.Ok();
-
-            myParty.AddressLabel = address.Label;
-            myParty.Street = address.Street;
-            myParty.City = address.City;
-            myParty.Governorate = address.Governorate;
-            myParty.PhoneNumber = address.PhoneNumber;
-            myParty.DetailsConfirmed = true;
-
-            var otherParty = order.OrderParties.FirstOrDefault(p => p.UserId != userId);
-            var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
-
-            // If BOTH parties have confirmed details -> transition order to Confirmed
-            if (otherParty != null && otherParty.DetailsConfirmed)
-            {
-
-                order.PaymentMethod = dto.PaymentMethod;
-
-                var history = new OrderStatusHistory
+                var order = await _uow.SwapOrders.GetSwapOrderForConfirmationAsync(dto.OrderId, userId, track: true, ct);
+                if (order == null)
                 {
-                    Id = Guid.NewGuid(),
-                    OrderId = order.Id,
-                    FromStatus = order.Status,
-                    ToStatus = OrderStatus.Confirmed,
-                    Note = "Both parties confirmed delivery details and swap terms. Ready for dispatch.",
-                    ChangedByUserId = userId,
-                    ChangedAt = nowUtc
-                };
-                await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
-                order.Status = OrderStatus.Confirmed;
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    return Result.Fail(ErrorCode.NotFound, "Swap order not found.");
+                }
 
-                _notificationService.Create(
-                    userId,
-                    NotificationType.SwapDetailsConfirmed,
-                    "Swap Confirmed!",
-                    $"Both parties have confirmed details for Swap #{order.OrderNumber}. The order is now confirmed.",
-                    NotificationLinks.ResolveUrl(NotificationType.SwapDetailsConfirmed, "SwapOrder", order.Id),
-                    order.Id,
-                    "SwapOrder");
-
-                _notificationService.Create(
-                    otherParty.UserId,
-                    NotificationType.SwapDetailsConfirmed,
-                    "Swap Confirmed!",
-                    $"Both parties have confirmed details for Swap #{order.OrderNumber}. The order is now confirmed.",
-                    NotificationLinks.ResolveUrl(NotificationType.SwapDetailsConfirmed, "SwapOrder", order.Id),
-                    order.Id,
-                    "SwapOrder");
-            }
-            else
-            {
-                // Only this party confirmed so far
-                var history = new OrderStatusHistory
+                if (order.Status != OrderStatus.AwaitingConfirmation)
                 {
-                    Id = Guid.NewGuid(),
-                    OrderId = order.Id,
-                    FromStatus = order.Status,
-                    ToStatus = order.Status,
-                    Note = $"Party '{myParty.User?.FullName ?? "User"}' confirmed delivery details.",
-                    ChangedByUserId = userId,
-                    ChangedAt = nowUtc
-                };
-                await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    return Result.Fail(ErrorCode.InvalidOperation, $"Cannot confirm details for an order in '{order.Status}' status.");
+                }
 
-                if (otherParty != null)
+                var address = await _uow.Addresses.GetByIdAsync(dto.DeliveryAddressId, ct);
+                if (address == null || address.UserId != userId)
                 {
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    return Result.Fail(ErrorCode.ValidationError, "Selected delivery address was not found in your saved addresses.");
+                }
+
+                var myParty = order.OrderParties.FirstOrDefault(p => p.UserId == userId);
+                if (myParty == null)
+                {
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    return Result.Fail(ErrorCode.NotFound, "Party record not found.");
+                }
+
+                if (myParty.DetailsConfirmed)
+                {
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    return Result.Ok();
+                }
+
+                var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+                var amountDue = Math.Round(myParty.AmountToPay, 2, MidpointRounding.AwayFromZero);
+
+                order.PaymentMethod = PaymentMethod.Wallet;
+
+                if (amountDue > 0m)
+                {
+                    var wallet = await _uow.Wallets.GetByUserIdAsync(userId, track: true, ct);
+                    if (wallet == null)
+                    {
+                        wallet = new Wallet
+                        {
+                            Id = Guid.NewGuid(),
+                            UserId = userId,
+                            Balance = 0m,
+                            CreatedAt = nowUtc,
+                            UpdatedAt = nowUtc
+                        };
+                        await _uow.Wallets.AddAsync(wallet, ct);
+                    }
+
+                    var existingPayment = await _uow.Wallets.GetSucceededOrderTransactionAsync(
+                        wallet.Id, order.Id, WalletTransactionType.PurchasePayment, ct);
+
+                    if (existingPayment == null)
+                    {
+                        if (wallet.Balance < amountDue)
+                        {
+                            var shortfall = Math.Round(amountDue - wallet.Balance, 2, MidpointRounding.AwayFromZero);
+                            if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                            return Result.Fail(
+                                ErrorCode.ValidationError,
+                                $"Insufficient wallet balance. Shortfall: EGP {shortfall:N2}. Please top up your wallet and try again.");
+                        }
+
+                        wallet.Balance = Math.Round(wallet.Balance - amountDue, 2, MidpointRounding.AwayFromZero);
+                        wallet.UpdatedAt = nowUtc;
+
+                        var desc = (order.CashTopUp ?? 0m) > 0m && amountDue > Math.Round(myParty.PlatformFee, 2, MidpointRounding.AwayFromZero)
+                            ? $"Swap fee and price difference for order #{order.OrderNumber}"
+                            : $"Swap fee for order #{order.OrderNumber}";
+
+                        var walletTx = new WalletTransaction
+                        {
+                            Id = Guid.NewGuid(),
+                            WalletId = wallet.Id,
+                            Type = WalletTransactionType.PurchasePayment,
+                            Status = WalletTransactionStatus.Succeeded,
+                            Amount = amountDue,
+                            BalanceAfter = wallet.Balance,
+                            Reference = $"WLT-SWP-{nowUtc:yyyyMMdd}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(4))}",
+                            IdempotencyKey = $"ORDER:{order.Id}:Wallet:{wallet.Id}:PurchasePayment",
+                            OrderId = order.Id,
+                            Description = desc,
+                            CreatedAt = nowUtc
+                        };
+                        await _uow.Wallets.AddTransactionAsync(walletTx, ct);
+                    }
+                }
+
+                myParty.AddressLabel = address.Label;
+                myParty.Street = address.Street;
+                myParty.City = address.City;
+                myParty.Governorate = address.Governorate;
+                myParty.PhoneNumber = address.PhoneNumber;
+                myParty.DetailsConfirmed = true;
+
+                var otherParty = order.OrderParties.FirstOrDefault(p => p.UserId != userId);
+
+                // Transition to Confirmed ONLY after both parties have paid and confirmed
+                if (otherParty != null && otherParty.DetailsConfirmed)
+                {
+                    order.Status = OrderStatus.Confirmed;
+                    order.PaymentStatus = PaymentStatus.Paid;
+
+                    var history = new OrderStatusHistory
+                    {
+                        Id = Guid.NewGuid(),
+                        OrderId = order.Id,
+                        FromStatus = OrderStatus.AwaitingConfirmation,
+                        ToStatus = OrderStatus.Confirmed,
+                        Note = "Both parties paid via wallet and confirmed delivery details. Ready for dispatch.",
+                        ChangedByUserId = userId,
+                        ChangedAt = nowUtc
+                    };
+                    await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
+
+                    _notificationService.Create(
+                        userId,
+                        NotificationType.SwapDetailsConfirmed,
+                        "Swap Confirmed!",
+                        $"Both parties have confirmed details for Swap #{order.OrderNumber}. The order is now confirmed.",
+                        NotificationLinks.ResolveUrl(NotificationType.SwapDetailsConfirmed, "SwapOrder", order.Id),
+                        order.Id,
+                        "SwapOrder");
+
                     _notificationService.Create(
                         otherParty.UserId,
-                        NotificationType.OrderStatusChanged,
-                        $"Swap #{order.OrderNumber} Update",
-                        "The other party has confirmed their delivery details. Please confirm yours to finalize the swap.",
-                        NotificationLinks.ResolveUrl(NotificationType.ProposalAccepted, "SwapOrder", order.Id),
+                        NotificationType.SwapDetailsConfirmed,
+                        "Swap Confirmed!",
+                        $"Both parties have confirmed details for Swap #{order.OrderNumber}. The order is now confirmed.",
+                        NotificationLinks.ResolveUrl(NotificationType.SwapDetailsConfirmed, "SwapOrder", order.Id),
                         order.Id,
                         "SwapOrder");
                 }
-            }
+                else
+                {
+                    var history = new OrderStatusHistory
+                    {
+                        Id = Guid.NewGuid(),
+                        OrderId = order.Id,
+                        FromStatus = order.Status,
+                        ToStatus = order.Status,
+                        Note = $"Party '{myParty.User?.FullName ?? "User"}' paid via wallet and confirmed delivery details.",
+                        ChangedByUserId = userId,
+                        ChangedAt = nowUtc
+                    };
+                    await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
 
-            return await SaveConfirmationAsync(order, ct);
+                    if (otherParty != null)
+                    {
+                        _notificationService.Create(
+                            otherParty.UserId,
+                            NotificationType.OrderStatusChanged,
+                            $"Swap #{order.OrderNumber} Update",
+                            "The other party has paid and confirmed their delivery details. Please confirm yours to finalize the swap.",
+                            NotificationLinks.ResolveUrl(NotificationType.ProposalAccepted, "SwapOrder", order.Id),
+                            order.Id,
+                            "SwapOrder");
+                    }
+                }
+
+                _uow.SwapOrders.MarkConfirmationChanged(order);
+                await _uow.SaveChangesAsync(ct);
+
+                if (!hasAmbientTx)
+                {
+                    await _uow.CommitAsync(ct);
+                }
+
+                return Result.Ok();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                return Result.Fail(ErrorCode.Conflict, "The order or your wallet changed concurrently. Refresh and try again.");
+            }
+            catch
+            {
+                if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                throw;
+            }
         }
 
         public async Task<Result<SwapOrderDetailsDto>> GetSwapOrderDetailsAsync(Guid orderId, Guid userId, CancellationToken ct = default)
@@ -271,11 +376,36 @@ namespace SwapIt.BLL.Services.Implementations
                 otherRating = avg > 0 ? avg : 5.0m;
             }
 
+            var wallet = await _walletService.EnsureWalletAsync(userId, ct);
+            var (orderDirection, _) = PriceDifferenceRules.Resolve(order);
+            var effectiveCashTopUp = myParty != null ? ComputeEffectiveCashTopUp(myParty) : 0m;
+
+            var savedAddresses = await _uow.Addresses.GetByUserIdAsync(userId, ct);
+            var addressDtos = savedAddresses.Select(a => new AddressDto
+            {
+                Id = a.Id,
+                Label = a.Label,
+                Street = a.Street,
+                City = a.City,
+                Governorate = a.Governorate,
+                PhoneNumber = a.PhoneNumber,
+                IsDefault = a.IsDefault
+            }).ToList();
+
+            var paidTx = await _uow.Wallets.GetSucceededOrderTransactionAsync(wallet.Id, order.Id, WalletTransactionType.PurchasePayment, ct);
+            var creditedTx = await _uow.Wallets.GetSucceededOrderTransactionAsync(wallet.Id, order.Id, WalletTransactionType.SaleProceeds, ct);
+            var refundedTx = await _uow.Wallets.GetSucceededOrderTransactionAsync(wallet.Id, order.Id, WalletTransactionType.Refund, ct);
+
             var dto = new SwapOrderDetailsDto
             {
                 OrderId = order.Id,
+                ProposalId = order.SwapProposalId,
                 OrderNumber = order.OrderNumber,
                 Status = order.Status,
+                MyRole = myParty?.Role ?? PartyRole.Proposer,
+                PaymentMethod = order.PaymentMethod,
+                PaymentStatus = order.PaymentStatus,
+                CancelReason = order.CancelReason,
                 CreatedAt = order.CreatedAt,
                 CompletedAt = order.CompletedAt,
 
@@ -318,6 +448,17 @@ namespace SwapIt.BLL.Services.Implementations
                 MyReceiptConfirmed = myParty?.ReceiptConfirmed ?? false,
                 OtherReceiptConfirmed = otherParty?.ReceiptConfirmed ?? false,
 
+                SwapPlatformFee = myParty?.PlatformFee ?? 0m,
+                PriceDifferenceDirection = orderDirection,
+                CashTopUp = effectiveCashTopUp,
+                TotalAmountToPay = myParty?.AmountToPay ?? 0m,
+                TotalAmountToReceive = myParty?.AmountToReceive ?? 0m,
+                WalletBalance = wallet.Balance,
+                WalletPaidAmount = paidTx?.Amount ?? 0m,
+                WalletCreditedAmount = creditedTx?.Amount ?? 0m,
+                WalletRefundedAmount = refundedTx?.Amount ?? 0m,
+                SavedAddresses = addressDtos,
+
                 CourierName = order.CourierName,
                 TrackingNumber = order.TrackingNumber,
                 ShippedAt = order.ShippedAt,
@@ -330,13 +471,158 @@ namespace SwapIt.BLL.Services.Implementations
             return Result.Ok(dto);
         }
 
+        private static decimal ComputeEffectiveCashTopUp(OrderParty party)
+        {
+            if (party.AmountToReceive > 0m)
+            {
+                return -party.AmountToReceive;
+            }
+            if (party.AmountToPay > party.PlatformFee)
+            {
+                return Math.Round(party.AmountToPay - party.PlatformFee, 2, MidpointRounding.AwayFromZero);
+            }
+            return 0m;
+        }
+
         public async Task<Result> ConfirmSwapReceiptAsync(Guid orderId, Guid userId, CancellationToken ct = default)
+        {
+            const int maxAttempts = 3;
+            var hasAmbientTx = _uow.HasActiveTransaction;
+
+            for (var attempt = 0; attempt < maxAttempts; attempt++)
+            {
+                var ownTx = !hasAmbientTx;
+                if (ownTx)
+                {
+                    await _uow.BeginTransactionAsync(ct);
+                }
+
+                try
+                {
+                    var order = await _uow.SwapOrders.Query(track: true)
+                        .Include(o => o.OrderParties)
+                            .ThenInclude(p => p.User)
+                        .Include(o => o.OrderItems)
+                            .ThenInclude(i => i.Listing)
+                        .Include(o => o.OrderStatusHistories)
+                        .FirstOrDefaultAsync(o => o.Id == orderId && o.Type == OrderType.Swap && o.OrderParties.Any(p => p.UserId == userId), ct);
+
+                    if (order == null)
+                    {
+                        if (ownTx) await _uow.RollbackAsync(ct);
+                        return Result.Fail(ErrorCode.NotFound, "Swap order not found.");
+                    }
+
+                    if (order.Status != OrderStatus.Delivered)
+                    {
+                        if (ownTx) await _uow.RollbackAsync(ct);
+                        return Result.Fail(ErrorCode.InvalidOperation, "You can only confirm item receipt after the order is marked as delivered.");
+                    }
+
+                    var myParty = order.OrderParties.FirstOrDefault(p => p.UserId == userId);
+                    if (myParty == null)
+                    {
+                        if (ownTx) await _uow.RollbackAsync(ct);
+                        return Result.Fail(ErrorCode.NotFound, "Party record not found.");
+                    }
+
+                    var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+                    var otherParty = order.OrderParties.FirstOrDefault(p => p.UserId != userId);
+
+                    if (myParty.ReceiptConfirmed && (otherParty == null || !otherParty.ReceiptConfirmed))
+                    {
+                        if (ownTx) await _uow.RollbackAsync(ct);
+                        return Result.Ok();
+                    }
+
+                    var wasAlreadyMyConfirmed = myParty.ReceiptConfirmed;
+                    myParty.ReceiptConfirmed = true;
+
+                    Result saveResult;
+                    // Record 2nd party acknowledgment and complete atomically inside the same transaction
+                    if (otherParty != null && otherParty.ReceiptConfirmed)
+                    {
+                        saveResult = await _orderLifecycleService.TransitionStatusAsync(
+                            order.Id,
+                            OrderStatus.Completed,
+                            userId,
+                            "SwapParty",
+                            note: "Both parties confirmed receipt of their swapped items. Swap completed.",
+                            ct: ct);
+                    }
+                    else
+                    {
+                        if (!wasAlreadyMyConfirmed)
+                        {
+                            var history = new OrderStatusHistory
+                            {
+                                Id = Guid.NewGuid(),
+                                OrderId = order.Id,
+                                FromStatus = order.Status,
+                                ToStatus = order.Status,
+                                Note = $"Party '{myParty.User?.FullName ?? "User"}' confirmed receipt of item.",
+                                ChangedByUserId = userId,
+                                ChangedAt = nowUtc
+                            };
+                            await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
+                        }
+
+                        if (otherParty != null)
+                        {
+                            _notificationService.Create(
+                                otherParty.UserId,
+                                NotificationType.OrderStatusChanged,
+                                $"Swap #{order.OrderNumber} Update",
+                                "The other party has confirmed receiving their item. Please confirm receipt once yours arrives.",
+                                NotificationLinks.ResolveUrl(NotificationType.OrderDelivered, "SwapOrder", order.Id),
+                                order.Id,
+                                "SwapOrder");
+                        }
+
+                        saveResult = await SaveConfirmationAsync(order, ct);
+                    }
+
+                    if (saveResult.IsSuccess)
+                    {
+                        if (ownTx) await _uow.CommitAsync(ct);
+                        return saveResult;
+                    }
+
+                    if (ownTx) await _uow.RollbackAsync(ct);
+
+                    if (saveResult.ErrorCode != ErrorCode.Conflict ||
+                        hasAmbientTx ||
+                        attempt == maxAttempts - 1)
+                    {
+                        return saveResult;
+                    }
+
+                    _uow.ClearChangeTracker();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    if (ownTx) await _uow.RollbackAsync(ct);
+                    if (hasAmbientTx || attempt == maxAttempts - 1)
+                    {
+                        return Result.Fail(ErrorCode.Conflict, "The order changed. Refresh and confirm again.");
+                    }
+                    _uow.ClearChangeTracker();
+                }
+                catch
+                {
+                    if (ownTx) await _uow.RollbackAsync(ct);
+                    throw;
+                }
+            }
+
+            return Result.Fail(ErrorCode.Conflict, "The order changed. Refresh and confirm again.");
+        }
+
+        public async Task<Result> RecordLateSwapReceiptAsync(Guid orderId, Guid userId, CancellationToken ct = default)
         {
             var order = await _uow.SwapOrders.Query(track: true)
                 .Include(o => o.OrderParties)
                     .ThenInclude(p => p.User)
-                .Include(o => o.OrderItems)
-                    .ThenInclude(i => i.Listing)
                 .Include(o => o.OrderStatusHistories)
                 .FirstOrDefaultAsync(o => o.Id == orderId && o.Type == OrderType.Swap && o.OrderParties.Any(p => p.UserId == userId), ct);
 
@@ -345,9 +631,9 @@ namespace SwapIt.BLL.Services.Implementations
                 return Result.Fail(ErrorCode.NotFound, "Swap order not found.");
             }
 
-            if (order.Status != OrderStatus.Delivered)
+            if (order.Status != OrderStatus.Completed)
             {
-                return Result.Fail(ErrorCode.InvalidOperation, "You can only confirm item receipt after the order is marked as delivered.");
+                return Result.Fail(ErrorCode.InvalidOperation, "Late receipt acknowledgment is only available for already completed swap orders.");
             }
 
             var myParty = order.OrderParties.FirstOrDefault(p => p.UserId == userId);
@@ -363,47 +649,20 @@ namespace SwapIt.BLL.Services.Implementations
 
             myParty.ReceiptConfirmed = true;
             var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
-            var otherParty = order.OrderParties.FirstOrDefault(p => p.UserId != userId);
 
-            // If BOTH parties have confirmed receipt -> complete order
-            if (otherParty != null && otherParty.ReceiptConfirmed)
+            var history = new OrderStatusHistory
             {
-                return await _orderLifecycleService.TransitionStatusAsync(
-                    order.Id,
-                    OrderStatus.Completed,
-                    userId,
-                    "SwapParty",
-                    note: "Both parties confirmed receipt of their swapped items. Swap completed.",
-                    ct: ct);
-            }
-            else
-            {
-                var history = new OrderStatusHistory
-                {
-                    Id = Guid.NewGuid(),
-                    OrderId = order.Id,
-                    FromStatus = order.Status,
-                    ToStatus = order.Status,
-                    Note = $"Party '{myParty.User?.FullName ?? "User"}' confirmed receipt of item.",
-                    ChangedByUserId = userId,
-                    ChangedAt = nowUtc
-                };
-                await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
+                Id = Guid.NewGuid(),
+                OrderId = order.Id,
+                FromStatus = OrderStatus.Completed,
+                ToStatus = OrderStatus.Completed,
+                Note = $"[Late Acknowledgment] Party '{myParty.User?.FullName ?? "Participant"}' recorded item receipt on previously completed swap.",
+                ChangedByUserId = userId,
+                ChangedAt = nowUtc
+            };
+            await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
 
-                if (otherParty != null)
-                {
-                    _notificationService.Create(
-                        otherParty.UserId,
-                        NotificationType.OrderStatusChanged,
-                        $"Swap #{order.OrderNumber} Update",
-                        "The other party has confirmed receiving their item. Please confirm receipt once yours arrives.",
-                        NotificationLinks.ResolveUrl(NotificationType.OrderDelivered, "SwapOrder", order.Id),
-                        order.Id,
-                        "SwapOrder");
-                }
-
-                return await SaveConfirmationAsync(order, ct);
-            }
+            return await SaveConfirmationAsync(order, ct);
         }
 
         private async Task<Result> SaveConfirmationAsync(Order order, CancellationToken ct)

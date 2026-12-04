@@ -42,9 +42,17 @@ namespace SwapIt.BLL.Rules
                 return Array.Empty<OrderStatus>();
             }
 
-            if (string.IsNullOrWhiteSpace(actorRole) || actorRole.Equals("Admin", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(actorRole))
             {
                 return targets;
+            }
+
+            if (actorRole.Equals("Admin", StringComparison.OrdinalIgnoreCase))
+            {
+                // Admins handle dispatch/delivery/cancellation only; participants must confirm order/receipt
+                return targets
+                    .Where(t => t != OrderStatus.Confirmed && t != OrderStatus.Completed)
+                    .ToList();
             }
 
             var allowed = new List<OrderStatus>();
@@ -109,10 +117,28 @@ namespace SwapIt.BLL.Rules
 
             var isAdmin = actorRole.Equals("Admin", StringComparison.OrdinalIgnoreCase);
 
+            if (isAdmin && to == OrderStatus.Confirmed)
+            {
+                return Result.Fail(ErrorCode.Unauthorized, "Only the seller or both swap participants can confirm an order.");
+            }
+
             if (!isAdmin && type == OrderType.Sale &&
                 ((to == OrderStatus.Confirmed && !actorRole.Equals("Seller", StringComparison.OrdinalIgnoreCase)) ||
                  (to == OrderStatus.Completed && !actorRole.Equals("Buyer", StringComparison.OrdinalIgnoreCase))))
                 return Result.Fail(ErrorCode.Unauthorized, "This action requires the other party to the sale.");
+
+            if (to == OrderStatus.Completed)
+            {
+                if (isAdmin)
+                {
+                    return Result.Fail(ErrorCode.Unauthorized, "Administrators cannot mark orders as Completed. Completion requires participant receipt confirmation.");
+                }
+
+                if (from != OrderStatus.Delivered)
+                {
+                    return Result.Fail(ErrorCode.InvalidOperation, "Order can only be completed after being delivered.");
+                }
+            }
 
             if (to == OrderStatus.Shipped)
             {
@@ -143,11 +169,6 @@ namespace SwapIt.BLL.Rules
             if (to == OrderStatus.Delivered && !isAdmin)
             {
                 return Result.Fail(ErrorCode.Unauthorized, "Only an administrator can update order status to delivered.");
-            }
-
-            if (to == OrderStatus.Completed && from != OrderStatus.Delivered)
-            {
-                return Result.Fail(ErrorCode.InvalidOperation, "Order can only be completed after being delivered.");
             }
 
             return Result.Ok();

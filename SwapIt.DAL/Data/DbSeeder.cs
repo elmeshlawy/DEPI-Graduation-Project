@@ -48,6 +48,7 @@ namespace SwapIt.DAL.Data
             var adminUser = await SeedAdminUserAsync();
             await SeedCategoriesAsync();
             await SeedFeeSettingsAsync(adminUser?.Id);
+            await EnsureWalletsForAllUsersAsync();
         }
 
         /// <summary>
@@ -1369,7 +1370,36 @@ namespace SwapIt.DAL.Data
             await _context.AuditLogs.AddRangeAsync(auditLogs);
             await _context.SaveChangesAsync();
 
+            await EnsureWalletsForAllUsersAsync();
+
             _logger?.LogInformation("Successfully completed development demo dataset seeding.");
+        }
+
+        private async Task EnsureWalletsForAllUsersAsync()
+        {
+            var userIdsWithoutWallet = await _context.Users
+                .Where(u => !_context.Wallets.Any(w => w.UserId == u.Id))
+                .Select(u => u.Id)
+                .ToListAsync();
+
+            if (!userIdsWithoutWallet.Any())
+                return;
+
+            var now = DateTime.UtcNow;
+            foreach (var userId in userIdsWithoutWallet)
+            {
+                await _context.Wallets.AddAsync(new Wallet
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = userId,
+                    Balance = 0m,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                });
+            }
+
+            await _context.SaveChangesAsync();
+            _logger?.LogInformation("Initialized {Count} zero-balance wallet(s) for existing users.", userIdsWithoutWallet.Count);
         }
     }
 }

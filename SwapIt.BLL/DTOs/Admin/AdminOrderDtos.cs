@@ -86,6 +86,8 @@ namespace SwapIt.BLL.DTOs.Admin
         public OrderStatus Status { get; set; }
         public PaymentMethod PaymentMethod { get; set; }
         public PaymentStatus PaymentStatus { get; set; }
+        public bool IsWalletManagedPayment { get; set; }
+        public string PaymentLedgerSummary { get; set; } = string.Empty;
         public decimal? CommissionPercent { get; set; }
         public string? CancelReason { get; set; }
         public string? CancelledByName { get; set; }

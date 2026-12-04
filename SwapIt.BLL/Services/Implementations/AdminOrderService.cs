@@ -62,10 +62,19 @@ namespace SwapIt.BLL.Services.Implementations
                 pageSize: pageSize,
                 ct: ct);
 
+            var walletOrderIds = items
+                .Where(o => o.PaymentMethod == PaymentMethod.Wallet)
+                .Select(o => o.Id)
+                .ToList();
+            var walletTxs = walletOrderIds.Count > 0
+                ? await _uow.Wallets.GetSucceededTransactionsByOrderIdsAsync(walletOrderIds, ct)
+                : Array.Empty<WalletTransaction>();
+
             var dtos = items.Select(o =>
             {
                 var parties = o.OrderParties.Select(p => p.User?.FullName ?? p.Role.ToString()).ToList();
                 var summary = string.Join(" & ", parties);
+                var derivedPayment = WalletPaymentStatusResolver.Derive(o, walletTxs);
 
                 return new AdminOrderListItemDto
                 {
@@ -74,7 +83,7 @@ namespace SwapIt.BLL.Services.Implementations
                     Type = o.Type,
                     Status = o.Status,
                     PaymentMethod = o.PaymentMethod,
-                    PaymentStatus = o.PaymentStatus,
+                    PaymentStatus = derivedPayment.Status,
                     TotalAmount = RevenueCalculator.CalculateOrderTotal(o),
                     PlatformFees = RevenueCalculator.CalculatePlatformRevenue(o),
                     PartiesSummary = summary,
@@ -102,6 +111,10 @@ namespace SwapIt.BLL.Services.Implementations
             }
 
             var allowedNextStatuses = _stateMachine.GetAllowedNext(order.Type, order.Status, "Admin").ToList();
+            var orderWalletTxs = order.PaymentMethod == PaymentMethod.Wallet
+                ? await _uow.Wallets.GetSucceededTransactionsByOrderIdsAsync(new[] { order.Id }, ct)
+                : Array.Empty<WalletTransaction>();
+            var derivedPayment = WalletPaymentStatusResolver.Derive(order, orderWalletTxs);
 
             var partyDtos = order.OrderParties.Select(p => new AdminOrderPartyDetailsDto
             {
@@ -174,7 +187,9 @@ namespace SwapIt.BLL.Services.Implementations
                 Type = order.Type,
                 Status = order.Status,
                 PaymentMethod = order.PaymentMethod,
-                PaymentStatus = order.PaymentStatus,
+                PaymentStatus = derivedPayment.Status,
+                IsWalletManagedPayment = derivedPayment.IsWalletManaged,
+                PaymentLedgerSummary = derivedPayment.LedgerSummary,
                 CommissionPercent = order.CommissionPercent,
                 CancelReason = order.CancelReason,
                 CancelledByName = order.CancelledByUser?.FullName,
@@ -211,6 +226,45 @@ namespace SwapIt.BLL.Services.Implementations
                 return guard;
             }
 
+            if (targetStatus == OrderStatus.Completed)
+            {
+                return Result.Fail(
+                    ErrorCode.Unauthorized,
+                    "Orders cannot be manually marked as Completed by an administrator. Completion occurs automatically when participants confirm receipt.");
+            }
+
+            if (targetStatus == OrderStatus.Confirmed)
+            {
+                return Result.Fail(
+                    ErrorCode.Unauthorized,
+                    "Only the seller or both swap participants can confirm an order.");
+            }
+
+            if (targetStatus == OrderStatus.Shipped)
+            {
+                var existing = await _uow.Orders.GetByIdAsync(orderId, ct);
+                if (existing == null)
+                {
+                    return Result.Fail(ErrorCode.NotFound, "Order not found.");
+                }
+
+                var effectiveCourier = string.IsNullOrWhiteSpace(courierName) ? existing.CourierName : courierName;
+                var effectiveTracking = string.IsNullOrWhiteSpace(trackingNumber) ? existing.TrackingNumber : trackingNumber;
+
+                if (!CourierCatalog.TryNormalize(effectiveCourier, out var normalizedCourier))
+                {
+                    return Result.Fail(ErrorCode.ValidationError, "Please select an approved courier (Bosta, Aramex, or Mylerz) before marking the order as Shipped.");
+                }
+
+                if (string.IsNullOrWhiteSpace(effectiveTracking) || effectiveTracking.Trim().Length < 2 || effectiveTracking.Trim().Length > 100)
+                {
+                    return Result.Fail(ErrorCode.ValidationError, "Tracking number is required (2 to 100 characters) before marking the order as Shipped.");
+                }
+
+                courierName = normalizedCourier;
+                trackingNumber = effectiveTracking.Trim();
+            }
+
             return await _lifecycleService.TransitionStatusAsync(
                 orderId: orderId,
                 targetStatus: targetStatus,
@@ -219,6 +273,46 @@ namespace SwapIt.BLL.Services.Implementations
                 note: note,
                 courierName: courierName,
                 trackingNumber: trackingNumber,
+                ct: ct);
+        }
+
+        public async Task<Result> DispatchOrderAsync(
+            Guid adminId,
+            Guid orderId,
+            string courierName,
+            string trackingNumber,
+            string? note = null,
+            CancellationToken ct = default)
+        {
+            var guard = await AdminGuard.EnsureAdminAsync(_identityBridge, adminId);
+            if (!guard.IsSuccess)
+            {
+                return guard;
+            }
+
+            if (!CourierCatalog.TryNormalize(courierName, out var normalizedCourier))
+            {
+                return Result.Fail(ErrorCode.ValidationError, "Please select an approved courier (Bosta, Aramex, or Mylerz).");
+            }
+
+            if (string.IsNullOrWhiteSpace(trackingNumber) || trackingNumber.Trim().Length < 2 || trackingNumber.Trim().Length > 100)
+            {
+                return Result.Fail(ErrorCode.ValidationError, "Please enter a valid tracking number (2 to 100 characters).");
+            }
+
+            var normalizedTracking = trackingNumber.Trim();
+            var dispatchNote = string.IsNullOrWhiteSpace(note)
+                ? $"Dispatched via {normalizedCourier} (Tracking #{normalizedTracking})."
+                : note.Trim();
+
+            return await _lifecycleService.TransitionStatusAsync(
+                orderId: orderId,
+                targetStatus: OrderStatus.Shipped,
+                actorUserId: adminId,
+                actorRole: "Admin",
+                note: dispatchNote,
+                courierName: normalizedCourier,
+                trackingNumber: normalizedTracking,
                 ct: ct);
         }
 
@@ -270,6 +364,13 @@ namespace SwapIt.BLL.Services.Implementations
                 return Result.Fail(ErrorCode.NotFound, "Order not found.");
             }
 
+            if (order.PaymentMethod == PaymentMethod.Wallet)
+            {
+                return Result.Fail(
+                    ErrorCode.InvalidOperation,
+                    "Payment status for wallet-funded orders is derived automatically from the wallet ledger and cannot be manually overridden.");
+            }
+
             var validation = PaymentStatusRules.ValidateTransition(order.PaymentStatus, newStatus, order.Status);
             if (!validation.IsSuccess)
             {
@@ -298,9 +399,9 @@ namespace SwapIt.BLL.Services.Implementations
                 return Result.Fail(ErrorCode.InvalidOperation, "Courier details can only be assigned or updated while an order is Confirmed or Shipped.");
             }
 
-            if (string.IsNullOrWhiteSpace(courierName) || courierName.Trim().Length < 2 || courierName.Trim().Length > 100)
+            if (!CourierCatalog.TryNormalize(courierName, out var normalizedCourier))
             {
-                return Result.Fail(ErrorCode.ValidationError, "Courier name must be between 2 and 100 characters.");
+                return Result.Fail(ErrorCode.ValidationError, "Please select an approved courier (Bosta, Aramex, or Mylerz).");
             }
 
             if (string.IsNullOrWhiteSpace(trackingNumber) || trackingNumber.Trim().Length < 2 || trackingNumber.Trim().Length > 100)
@@ -308,7 +409,7 @@ namespace SwapIt.BLL.Services.Implementations
                 return Result.Fail(ErrorCode.ValidationError, "Tracking number must be between 2 and 100 characters.");
             }
 
-            return await _lifecycleService.UpdateCourierInfoAsync(orderId, courierName.Trim(), trackingNumber.Trim(), adminId, ct);
+            return await _lifecycleService.UpdateCourierInfoAsync(orderId, normalizedCourier, trackingNumber.Trim(), adminId, ct);
         }
 
         public async Task<Result> AddInternalNoteAsync(Guid adminId, Guid orderId, string text, CancellationToken ct = default)

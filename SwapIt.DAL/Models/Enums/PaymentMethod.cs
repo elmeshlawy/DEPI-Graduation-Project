@@ -10,10 +10,11 @@ namespace SwapIt.DAL.Models.Enums
     /// </summary>
     public enum PaymentMethod
     {
-       
-        /// <summary>Cash payment collected upon delivery by courier.</summary>
+        /// <summary>Cash payment collected upon delivery by courier (legacy/swaps).</summary>
         CashOnDelivery = 1,
-        /// <summary>Simulated instant digital payment (mock credit card / digital wallet).</summary>
-        OnlineSimulated = 2
+        /// <summary>Simulated instant digital payment (historical orders).</summary>
+        OnlineSimulated = 2,
+        /// <summary>Payment settled using the user's SwapIt wallet balance.</summary>
+        Wallet = 3
     }
 }

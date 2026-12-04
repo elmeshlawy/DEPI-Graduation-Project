@@ -1,314 +1,103 @@
-# SwapIt: Used-Items Sell & Swap Marketplace
+# SwapIt
 
-> DEPI Graduation Project · ASP.NET Core MVC (.NET 8) · 3-layer architecture
-> *SwapIt is a working title.*
+SwapIt is a DEPI graduation project built with ASP.NET Core MVC and SQL Server. Members can sell a used item, offer it in exchange for another item, or allow both options on the same listing. Each listing represents one physical item. A purchase reserves it immediately, while a swap reserves both items when the owner accepts the proposal.
 
-SwapIt is a web marketplace where people list used items to **sell** them for a price, **swap** them for any other item (from any category), or allow **both**. The platform coordinates the deal and the shipping through a third-party courier and earns money from fees. It does not own warehouses and does not deliver items itself.
+## Run locally
 
----
+You need the **.NET 8 SDK** and a running **SQL Server** instance. The following PowerShell example uses Windows authentication and SQL Server Express. Run the commands from the directory containing `SwapIt.sln`.
 
-## Table of Contents
-
-1. [Features](#features)
-2. [Revenue Model](#revenue-model)
-3. [Roles & Permissions](#roles--permissions)
-4. [Tech Stack](#tech-stack)
-5. [Architecture](#architecture)
-6. [Business Rules](#business-rules)
-7. [Status Lifecycles](#status-lifecycles)
-8. [Security](#security)
-9. [Getting Started](#getting-started)
-10. [Running the Tests](#running-the-tests)
-11. [Project Structure](#project-structure)
-12. [Scope & Known Limitations](#scope--known-limitations)
-13. [Roadmap](#roadmap)
-14. [Team](#team)
-
----
-
-## Features
-
-### For everyone (Guest)
-- Home page with featured categories, latest listings and a "How it works" section
-- Browse by category, keyword search (case-insensitive), combined filters (type, category, price range, condition, governorate) and sorting (newest, price low to high, price high to low)
-- Pagination (12 items per page) with filters kept in the query string
-- Listing details: image gallery, owner name and rating, swap preferences, price
-- Public seller profiles (name, rating, governorate only)
-
-### For registered users
-- Register / login / logout, profile and avatar, change password, forgot password
-- Multiple addresses with a default address
-- **Listings:** create, edit, deactivate/reactivate, soft delete; 1 to 6 images per listing; Sale, Swap or Both
-- **Buying:** Buy Now, checkout with server-side price breakdown, simulated payment method, order tracking, cancel, confirm receipt
-- **Selling:** manage incoming orders (confirm / reject / cancel), see net earnings
-- **Swapping:** propose a swap with one of your own items, accept / reject / cancel proposals, both parties confirm address and fee, track the swap order
-- Favorites, in-app notifications with a bell, ratings and reviews, report a listing or user
-
-### For the Admin
-- Dashboard with statistics and charts
-- Orders: filters, full details with fulfilment data, status updates through a validated state machine, payment status, courier info, internal notes, cancellation with reason, CSV export
-- Manage categories, fee settings (swap fee, sale commission %, shipping fee) and users (block / unblock)
-- Listing moderation, moderation of user reports
-- Revenue report and a read-only audit log
-
----
-
-## Revenue Model
-
-| Deal | Who pays what |
-|------|---------------|
-| **Sale** | The buyer pays *item price + shipping fee*. The seller earns *price − commission*. The buyer never sees the commission. |
-| **Swap** | Each party pays a fixed *swap fee* (it includes shipping). If the owner asks for a cash top-up, the proposer pays it and the owner receives it with no extra commission. |
-
-All fees are configured by the Admin. Every order stores a **snapshot** of price, fees and addresses at creation, so later changes never alter old orders. All amounts are calculated **server-side only**.
-
----
-
-## Roles & Permissions
-
-| Capability | Guest | User | Admin |
-|------------|:-----:|:----:|:-----:|
-| Browse, search, view listings | ✅ | ✅ | ✅ |
-| Register / Login | ✅ | Login only | Login only (seeded) |
-| Create / edit / delete listings | ❌ | Own only | Deactivate / remove any |
-| Buy items, propose and accept swaps | ❌ | ✅ | ❌ |
-| View orders and proposals | ❌ | Own only | All orders |
-| Change order status / cancel any order | ❌ | ❌ | ✅ |
-| Manage categories, fees, users | ❌ | ❌ | ✅ |
-| Dashboard, audit log, reports | ❌ | ❌ | ✅ |
-
----
-
-## Tech Stack
-
-- **Backend:** C#, ASP.NET Core MVC (.NET 8), ASP.NET Core Identity
-- **Data:** SQL Server, Entity Framework Core 8 (Code First + Migrations), LINQ
-- **Frontend:** Razor Views, HTML, CSS, JavaScript, Bootstrap 5, Bootstrap Icons, Chart.js
-- **Testing:** xUnit (SQLite in-memory for service tests)
-- **Concepts:** OOP, N-Tier architecture, Repository + Unit of Work, Result pattern, DTOs and ViewModels
-
----
-
-## Architecture
-
-```
-┌──────────────────────────────────────────────────────────┐
-│  SwapIt.PL  (Presentation)                               │
-│  Controllers · Areas/Admin · Razor Views · ViewModels    │
-│  Middleware · ViewComponents · Identity setup            │
-└───────────────────────────┬──────────────────────────────┘
-                            │ DTOs (no entities leave the BLL)
-┌───────────────────────────▼──────────────────────────────┐
-│  SwapIt.BLL  (Business)                                  │
-│  Services · Rules (state machine, fee calculator, ...)   │
-│  DTOs · Result pattern · Background expiry logic         │
-└───────────────────────────┬──────────────────────────────┘
-                            │ Repositories / Unit of Work
-┌───────────────────────────▼──────────────────────────────┐
-│  SwapIt.DAL  (Data)                                      │
-│  Models · DbContext · Configurations · Migrations        │
-│  Repositories · Unit of Work · Seeder                    │
-└──────────────────────────────────────────────────────────┘
-```
-
-Key design decisions:
-
-- **Controllers are thin.** They validate input, call a service and map the result. They never touch the `DbContext` or repositories.
-- **One place for business rules.** All rules live in the BLL (services and pure rule classes), so every part of the app applies the same logic.
-- **One state machine.** Every order status change goes through a single lifecycle service that validates the transition, writes the status history, updates listings and sends notifications.
-- **Atomic reservation.** Placing an order or accepting a swap reserves the item(s) in one database transaction, protected by `RowVersion` concurrency tokens, so an item can never be sold or swapped twice.
-- **Guid identifiers** for entities. Ownership checks are done in every query for user-owned data (a GUID alone is not authorization).
-
----
-
-## Business Rules
-
-| ID | Rule |
-|----|------|
-| BR-01 | Listing types: Sale, Swap or Both. Sale/Both requires a price > 0. Swap/Both can define accepted categories, a wanted description and an optional cash top-up. |
-| BR-02 | Every listing is one unique item (quantity 1). No cart, Buy Now only. |
-| BR-03 | Listing status: Active, Reserved, Sold, Swapped, Inactive, soft-deleted. Only Active listings can be browsed, bought or proposed on. |
-| BR-04 | Placing an order / accepting a swap reserves the item(s) atomically. Cancelling releases them. Completing sets Sold or Swapped. |
-| BR-05 | Self-dealing is blocked (no buying or swapping your own item). |
-| BR-06 | A swap proposal offers one of your own Active items for a target listing that allows swaps, respecting the owner's accepted categories. |
-| BR-07 | Accepting a proposal reserves both items, creates a Swap Order, and auto-closes every other Pending proposal that involves either item. |
-| BR-08 | Fees are Admin-configurable. Each order keeps a snapshot. Amounts are calculated on the server only. |
-| BR-09 | Sale money flow: buyer pays price + shipping; seller earns price − commission. |
-| BR-10 | Swap money flow: each party pays the swap fee; the proposer also pays the cash top-up if set. |
-| BR-11 | Order status changes are validated by one state machine, even for the Admin. Completed and Cancelled are final. |
-| BR-12 | Every status change is stored with who, when, old and new status and an optional note. |
-| BR-13 | Cancellation: before Shipped, either party can cancel. After Shipped, only the Admin can cancel, with a mandatory reason. Everyone involved is notified. |
-| BR-14 | Edit/delete a listing only when it is Active and has no open order. Deleting is a soft delete. |
-| BR-15 | 1 to 6 images per listing, JPG/PNG/WebP, up to 5 MB each. |
-| BR-16 | Blocked users cannot log in, list, buy or swap. Their open orders stay visible to the Admin. |
-| BR-17 | Privacy: other users never see your phone or full address, only name, rating and governorate. |
-
----
-
-## Status Lifecycles
-
-| Entity | Flow |
-|--------|------|
-| **Listing** | Active → Reserved → Sold / Swapped · Reserved → Active (cancelled) · Active ↔ Inactive · Active / Inactive → Deleted |
-| **Sale Order** | Pending → Confirmed → Shipped → Delivered → Completed · Pending / Confirmed → Cancelled · Shipped / Delivered → Cancelled (Admin only, reason required) |
-| **Swap Proposal** | Pending → Accepted / Rejected / Cancelled / Closed / Expired |
-| **Swap Order** | Awaiting Confirmation → Confirmed (both parties confirmed) → Shipped → Delivered → Completed (both confirmed receipt) · cancellable before Shipped by either party |
-| **Payment (simulated)** | Unpaid → Paid → Refunded (when cancelled after payment) |
-
----
-
-## Security
-
-- Role-based access control: the Admin area is protected by the Admin role, and the BLL re-checks the Admin identity (defense in depth)
-- Ownership checks on every query for user-owned data (IDOR prevention). Another user's resource returns `404`
-- Global anti-forgery validation on all POST requests; logout is a POST
-- ASP.NET Core Identity: password hashing, lockout (5 failed attempts / 10 minutes), unique emails, security-stamp validation so password changes and blocking end other sessions
-- Secure cookies (HttpOnly, Secure, SameSite), HTTPS redirection and HSTS
-- Security headers including a Content-Security-Policy
-- Safe file uploads: extension, size and real file signature (magic bytes) validation, random file names, path-traversal-safe deletion
-- Input validation with ViewModels/DTOs (no entity binding, over-posting protection), Razor output encoding (no `Html.Raw` on user content), EF Core parameterized queries
-- Open-redirect protection (local `returnUrl` only)
-- CSV export with formula-injection protection
-- Audit log for status changes, cancellations, fee changes, user blocks and listing removals
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- SQL Server (LocalDB comes with Visual Studio) or SQL Server Express
-- Visual Studio 2022 or VS Code
-- EF Core CLI tools:
-
-  ```bash
-  dotnet tool install --global dotnet-ef
-  ```
-
-### 1. Clone
-
-```bash
+```powershell
 git clone https://github.com/elmeshlawy/DEPI-Graduation-Project.git
 cd DEPI-Graduation-Project
+dotnet restore SwapIt.sln
 ```
 
-### 2. Configure secrets
+If you already have the project locally, open its solution directory and start with `dotnet restore SwapIt.sln`. Set the connection for your own SQL Server instance. This example uses a separate development database named `SwapItDev`.
 
-The connection string defaults to LocalDB in `SwapIt.PL/appsettings.json`. Secrets (admin account) are **never** committed. Store them with .NET user-secrets:
-
-```bash
-dotnet user-secrets init --project SwapIt.PL
-dotnet user-secrets set "Seed:AdminEmail" "admin@swapit.com" --project SwapIt.PL
-dotnet user-secrets set "Seed:AdminPassword" "YourStrongP@ssw0rd" --project SwapIt.PL
+```powershell
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" 'Server=.\SQLEXPRESS;Database=SwapItDev;Trusted_Connection=True;MultipleActiveResultSets=True;TrustServerCertificate=True' --project SwapIt.PL
 ```
 
-Optional: use your own SQL Server instance.
+To create a local admin account on a fresh database, choose an email and password. Replace the placeholder before running the second command.
 
-```bash
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost\\SQLEXPRESS;Database=SwapItDb;Trusted_Connection=True;TrustServerCertificate=True" --project SwapIt.PL
+```powershell
+dotnet user-secrets set "Seed:AdminEmail" "admin@swapit.test" --project SwapIt.PL
+dotnet user-secrets set "Seed:AdminPassword" "<your-local-admin-password>" --project SwapIt.PL
+dotnet run --project SwapIt.PL --launch-profile https
 ```
 
-Optional: seed demo users and listings.
+Open **[https://localhost:7173](https://localhost:7173)**. On startup, the application applies pending EF Core migrations and initializes roles, categories and fee settings. The SQL Server login needs permission to create or update the selected database. Check the startup log if the website opens but the expected data is missing.
 
-```bash
-dotnet user-secrets set "Seed:DemoData" "true" --project SwapIt.PL
+For a populated demo, set `Seed:DemoData` to `true` and configure `Seed:DemoUserPassword` with a local password before starting the application. Alternatively, register two ordinary accounts and create your own listings. The project also includes a backup at [Database/SwapItDb.bak](Database/SwapItDb.bak).
+
+## How a transaction works
+
+| Stage | Sale | Swap |
+| --- | --- | --- |
+| Start | The buyer selects **Buy Now**, chooses an address and pays from their wallet. The order is **Pending**. | The proposer selects one of their own eligible listings. Both items stay available until the owner accepts. |
+| Confirm | The seller accepts. Rejection releases the item and refunds the buyer. | Acceptance reserves both items and closes competing proposals. Each party confirms their address and pays their share. The order becomes **Confirmed** after both payments. |
+| Ship and deliver | The admin selects a courier, enters tracking and marks the order **Shipped**, then **Delivered**. | The same steps apply. Each participant sees the courier and tracking information on the swap page. |
+| Confirm receipt | The buyer confirms receipt. The item becomes **Sold** and the seller receives the net proceeds. | Each participant confirms receipt of their incoming item. The first receipt leaves the order **Delivered**. The second completes the order, marks both items **Swapped** and settles any price difference. |
+
+A **Sale & Swap** listing offers both entry points. The first successful purchase or accepted proposal reserves the item. Admins manage fulfillment. Completion requires the participants’ receipt confirmation, and wallet payment status comes from the transaction ledger.
+
+## Wallets, fees and refunds
+
+New sales and swaps use the wallet for payment. Users can top up or withdraw demo funds with simulated cards. If the balance is insufficient, the transaction page shows the shortfall and supports an inline top-up. The participant still confirms the payment separately.
+
+- **Sale:** The buyer pays the item price plus shipping at checkout. The seller receives the item price minus the saved commission after the buyer confirms receipt.
+- **Swap:** Each participant pays the configured swap fee. The owner can offer to pay a price difference or ask to receive one. The agreed payer covers it at confirmation and the recipient receives it after both receipts.
+- **Cancellation:** Each wallet receives the amount it actually paid. If only one participant has paid for a swap, only that participant receives a refund.
+- **History:** Orders retain the agreed prices, fees and addresses. Wallet entries record debits, credits and refunds. A late receipt acknowledgment on a historical completed order records the participant’s action without issuing another payout.
+
+For example, with a sale price of EGP 1,000, EGP 50 shipping and a 5% commission, the buyer pays **EGP 1,050** and the seller receives **EGP 950**. These are example fee settings.
+
+## Main features
+
+- **Explore and listings:** Search and filter by category, price, condition or governorate. Signed-in users see other owners’ listings in Explore and manage their own inventory in **My Listings**.
+- **Swap workspace:** Select an eligible item, review who pays whom, accept an offer, confirm an address, pay and track both receipts from the transaction page.
+- **Accounts:** ASP.NET Core Identity handles sign-in and roles. Members manage addresses, favorites, notifications and participant reviews.
+- **Admin area:** Manage users, listings, categories and fees. Dispatch orders with Bosta, Aramex or Mylerz, track receipt progress, and review reports and the audit log.
+
+## Project structure
+
+| Project | Responsibility |
+| --- | --- |
+| [SwapIt.PL](SwapIt.PL/) | ASP.NET Core MVC controllers, Razor views, view models, JavaScript and the admin area. |
+| [SwapIt.BLL](SwapIt.BLL/) | Listing, sale, swap and wallet services, fee calculations, authorization checks and order transition rules. |
+| [SwapIt.DAL](SwapIt.DAL/) | EF Core entities, SQL Server mappings, repositories, unit of work, migrations and seed data. |
+| [SwapIt.Tests](SwapIt.Tests/) | xUnit tests for business rules, transaction behavior, wallet settlements and regressions. |
+
+SQL Server transactions keep payments and reservations together. Row-version checks handle competing updates, and unique indexes prevent duplicate active reservations or duplicate wallet entries for the same wallet, order and transaction type.
+
+## Build and test
+
+```powershell
+dotnet build SwapIt.sln
+dotnet test SwapIt.Tests/SwapIt.Tests.csproj
+dotnet run --project SwapIt.PL --no-build -- --validate-routes-only
 ```
 
-> The admin password must follow the password policy: at least 8 characters with an upper-case letter, a lower-case letter and a digit.
+The **4 December 2026** project verification run reported **104 tests passed, 0 failed and 0 skipped**. Separate browser checks on an isolated SQL Server database completed both paths from a Sale & Swap listing: purchase through buyer receipt, and exchange through the second participant’s receipt and a single wallet payout.
 
-### 3. Create the database
+### Try the swap flow
 
-```bash
-dotnet ef database update --project SwapIt.DAL --startup-project SwapIt.PL
-```
+1. Sign in as two ordinary users in separate browser sessions. Give each user an active swap-eligible item.
+2. Open the other user’s item, select **Propose Swap** and choose an eligible item. Accept from the owner’s session.
+3. Each participant selects an address and clicks **Pay with Wallet & Confirm**. Top up if needed.
+4. From the admin order page, select a courier, add a tracking number and click **Save & Mark as Shipped**. Select **Mark as Delivered** when simulating delivery.
+5. Confirm receipt from one participant’s session and check that the order stays **Delivered**. Confirm from the other session and check **Completed** and the agreed wallet settlement.
 
-### 4. Run
+## Team
 
-```bash
-dotnet run --project SwapIt.PL
-```
+| Team member | Responsibility |
+| --- | --- |
+| Mahmoud El-Saeedy | Database design, repositories and migrations |
+| Abdelrahman El-Meshalawy | Frontend views, CSS and JavaScript |
+| Manar Gamal | Controllers, authentication and middleware |
+| Moamen Hamdy | Business logic for listings, sales and user accounts |
+| Mohamed Hathout | Business logic for swaps, admin tools and reporting |
 
-Open the HTTPS address printed in the console. On first start the app creates the roles, the Admin account, the base categories and the default fee settings.
+## Demo scope
 
-- **Admin area:** `/Admin` (log in with the account you configured in `Seed:AdminEmail`)
-- **Users:** register from the site. New accounts always get the User role.
-
-> Configure password recovery using the SMTP settings below.
-
-### Background service
-
-A hosted background service expires Pending swap proposals after 7 days and cancels unconfirmed swap orders after 48 hours. Its interval and thresholds are configured in the `Background` section of `appsettings.json`.
-
----
-
-## Running the Tests
-
-```bash
-dotnet test
-```
-
-The tests cover the fee calculator, the order state machine, proposal validation, reservation and release, accepting proposals, ownership (IDOR) checks, listing rules, Admin rules, CSV injection protection and the expiry service.
-
----
-
-## Project Structure
-
-```
-SwapIt.sln
-├── SwapIt.DAL/                 Data layer
-│   ├── Models/                 Entities and enums
-│   ├── Data/                   DbContext, entity configurations, seeder
-│   ├── Repositories/           Interfaces and implementations, Unit of Work
-│   └── Migrations/
-├── SwapIt.BLL/                 Business layer
-│   ├── Services/               Interfaces and implementations
-│   ├── Rules/                  State machine, fee calculator, validators, CSV writer
-│   ├── DTOs/
-│   └── Common/                 Result pattern, paging, options
-├── SwapIt.PL/                  Presentation layer
-│   ├── Controllers/            User-facing controllers
-│   ├── Areas/Admin/            Admin controllers and views
-│   ├── Views/                  Razor views and shared partials
-│   ├── ViewModels/
-│   ├── ViewComponents/
-│   ├── Middleware/             Security headers, blocked-user check
-│   └── wwwroot/                CSS, JavaScript, images, uploads
-└── SwapIt.Tests/               xUnit tests
-```
-
----
-
-## Scope & Known Limitations
-
-This is an MVP / prototype. The following are **simulated or out of scope**:
-
-- **Payments are simulated:** a payment method is selected and a payment status is tracked, with no real gateway
-- **No real courier integration:** the Admin enters the courier name and tracking number manually
-- Marketplace notifications are delivered in-app. Password recovery uses configured SMTP.
-- No live chat, no mobile app, no production deployment
-
-The design leaves room to add all of these.
-
----
-
-## Roadmap
-
-- Real payment gateway
-- Courier API integration (automatic tracking updates)
-- Email and push notifications
-- Counter-offers and bundle swaps
-- Live chat between users
-- Mobile application
----
-
-## License
-
-This project was built for educational purposes as part of the DEPI graduation project.
-
-
-### Identity and password recovery
-
-For a new administrator, set `Seed:AdminEmail` and `Seed:AdminPassword` through user secrets (development) or deployment secrets before startup. Existing non-admin accounts are never promoted by the seeder. Demo users require both `Seed:DemoData=true` and `Seed:DemoUserPassword`.
-
-Password recovery uses a TLS-enabled SMTP server. Configure `PasswordResetMail:PublicOrigin` with the site's public HTTPS origin and set `PasswordResetMail:Host` and `PasswordResetMail:From`. Port defaults to 587. Set `PasswordResetMail:Username` and `PasswordResetMail:Password` if required by the relay. Keep credentials in user secrets or deployment secrets. Environment variables use double underscores in place of colons.
+SwapIt runs locally for the graduation project. Card funding and withdrawals use simulated funds. Courier assignment and delivery updates are entered by the admin. The demo requires neither a payment gateway nor a live shipping API.

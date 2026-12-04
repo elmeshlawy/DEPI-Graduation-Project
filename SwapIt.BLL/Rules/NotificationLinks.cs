@@ -15,8 +15,12 @@ namespace SwapIt.BLL.Rules
             switch (type)
             {
                 case NotificationType.ProposalCancelled:
-                case NotificationType.ProposalReceived:
                     return "/Swaps/Received";
+
+                case NotificationType.ProposalReceived:
+                    return relatedEntityId.HasValue
+                        ? $"/Swaps/Deal?proposalId={relatedEntityId.Value}"
+                        : "/Swaps/Received";
 
                 case NotificationType.ProposalAccepted:
                     if (!relatedEntityId.HasValue)
@@ -31,8 +35,12 @@ namespace SwapIt.BLL.Rules
                     return $"/SwapOrders/Confirm?proposalId={relatedEntityId.Value}";
 
                 case NotificationType.ProposalRejected:
-                case NotificationType.ProposalClosed:
                     return "/Swaps/Sent";
+
+                case NotificationType.ProposalClosed:
+                    return relatedEntityId.HasValue
+                        ? $"/Swaps/Deal?proposalId={relatedEntityId.Value}"
+                        : "/Swaps/Sent";
 
                 case NotificationType.SwapDetailsConfirmed:
                     return relatedEntityId.HasValue

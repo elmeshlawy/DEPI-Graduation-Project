@@ -96,8 +96,8 @@ namespace SwapIt.PL.Controllers
                 return RedirectToAction(nameof(MySales));
             }
 
-            var vm = result.Value.ToViewModel();
-            return View(vm);
+            var vm = result.Value.ToTransactionViewModel();
+            return View("~/Views/Orders/Transaction.cshtml", vm);
         }
 
         [HttpPost]

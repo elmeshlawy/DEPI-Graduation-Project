@@ -33,41 +33,23 @@ namespace SwapIt.PL.Controllers
         [HttpGet]
         public async Task<IActionResult> Confirm(Guid? id, Guid? proposalId, CancellationToken ct = default)
         {
-            Result<SwapOrderConfirmContextDto> result;
-
             if (id.HasValue && id.Value != Guid.Empty)
             {
-                result = await _swapOrderService.GetSwapOrderConfirmContextAsync(id.Value, CurrentUserId, ct);
-            }
-            else if (proposalId.HasValue && proposalId.Value != Guid.Empty)
-            {
-                result = await _swapOrderService.GetSwapOrderConfirmContextByProposalAsync(proposalId.Value, CurrentUserId, ct);
-            }
-            else
-            {
-                return NotFound();
+                return RedirectToAction("Deal", "Swaps", new { orderId = id.Value });
             }
 
-            if (!result.IsSuccess)
+            if (proposalId.HasValue && proposalId.Value != Guid.Empty)
             {
-                if (result.ErrorCode == ErrorCode.NotFound)
+                var res = await _swapOrderService.GetSwapOrderConfirmContextByProposalAsync(proposalId.Value, CurrentUserId, ct);
+                if (res.IsSuccess)
                 {
-                    return NotFound();
+                    return RedirectToAction("Deal", "Swaps", new { orderId = res.Value.OrderId });
                 }
 
-                HandleFailure(result);
-                return RedirectToAction("Index", "Swaps");
+                return RedirectToAction("Deal", "Swaps", new { proposalId = proposalId.Value });
             }
 
-            var vm = result.Value.ToViewModel();
-
-            if (vm.SelectedAddressId == Guid.Empty && vm.SavedAddresses.Any())
-            {
-                var defaultAddr = vm.SavedAddresses.FirstOrDefault(a => a.IsDefault) ?? vm.SavedAddresses.First();
-                vm.SelectedAddressId = defaultAddr.Id;
-            }
-
-            return View(vm);
+            return NotFound();
         }
 
         [HttpPost]
@@ -79,18 +61,16 @@ namespace SwapIt.PL.Controllers
                 return NotFound();
             }
 
+            if (model.PaymentMethod.HasValue && model.PaymentMethod.Value != DAL.Models.Enums.PaymentMethod.Wallet)
+            {
+                ModelState.AddModelError(string.Empty, "Wallet is the only supported payment method for swap orders. Cash and direct card payments are not accepted.");
+            }
+
             if (!ModelState.IsValid)
             {
-                var contextResult = await _swapOrderService.GetSwapOrderConfirmContextAsync(model.OrderId, CurrentUserId, ct);
-                if (contextResult.IsSuccess)
-                {
-                    var vm = contextResult.Value.ToViewModel();
-                    vm.SelectedAddressId = model.SelectedAddressId;
-                    vm.PaymentMethod = model.PaymentMethod;
-                    return View(vm);
-                }
-
-                return View(model);
+                TempData["Error"] = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).FirstOrDefault()
+                    ?? "Please select a valid delivery address.";
+                return RedirectToAction("Deal", "Swaps", new { orderId = model.OrderId });
             }
 
             var dto = new ConfirmSwapOrderDto
@@ -104,51 +84,22 @@ namespace SwapIt.PL.Controllers
             if (!result.IsSuccess)
             {
                 HandleFailure(result);
-                var contextResult = await _swapOrderService.GetSwapOrderConfirmContextAsync(model.OrderId, CurrentUserId, ct);
-                if (contextResult.IsSuccess)
-                {
-                    var vm = contextResult.Value.ToViewModel();
-                    vm.SelectedAddressId = model.SelectedAddressId;
-                    vm.PaymentMethod = model.PaymentMethod;
-                    return View(vm);
-                }
-
-                return View(model);
+                return RedirectToAction("Deal", "Swaps", new { orderId = model.OrderId });
             }
 
-            TempData["Success"] = "You have successfully confirmed this swap order!";
-            return RedirectToAction(nameof(Details), new { id = model.OrderId });
+            TempData["Success"] = "Wallet payment processed and swap details confirmed!";
+            return RedirectToAction("Deal", "Swaps", new { orderId = model.OrderId });
         }
 
         [HttpGet]
-        public async Task<IActionResult> Details(Guid id, CancellationToken ct = default)
+        public IActionResult Details(Guid id)
         {
             if (id == Guid.Empty)
             {
                 return NotFound();
             }
 
-            var result = await _swapOrderService.GetSwapOrderDetailsAsync(id, CurrentUserId, ct);
-            if (!result.IsSuccess)
-            {
-                if (result.ErrorCode == ErrorCode.NotFound)
-                {
-                    return NotFound();
-                }
-
-                HandleFailure(result);
-                return RedirectToAction("Index", "Swaps");
-            }
-
-            var vm = result.Value.ToViewModel();
-
-            var reviewResult = await _reviewService.HasUserReviewedOrderAsync(id, CurrentUserId, ct);
-            if (reviewResult.IsSuccess)
-            {
-                vm.HasReviewed = reviewResult.Value;
-            }
-
-            return View(vm);
+            return RedirectToAction("Deal", "Swaps", new { orderId = id });
         }
 
         [HttpPost]
@@ -164,7 +115,7 @@ namespace SwapIt.PL.Controllers
             return HandleResult(
                 result,
                 "Receipt confirmed! Thank you for using SwapIt.",
-                () => RedirectToAction(nameof(Details), new { id }));
+                () => RedirectToAction("Deal", "Swaps", new { orderId = id }));
         }
 
         [HttpPost]
@@ -181,7 +132,7 @@ namespace SwapIt.PL.Controllers
             return HandleResult(
                 result,
                 "Swap order has been cancelled.",
-                () => RedirectToAction(nameof(Details), new { id }));
+                () => RedirectToAction("Deal", "Swaps", new { orderId = id }));
         }
     }
 }

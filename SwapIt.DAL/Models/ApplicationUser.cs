@@ -31,6 +31,7 @@ namespace SwapIt.DAL.Models
         public ICollection<SwapProposal> SwapProposals { get; set; } = new List<SwapProposal>();
         public ICollection<Favorite> Favorites { get; set; } = new List<Favorite>();
         public ICollection<Listing> Lists { get; set; } = new List<Listing>();
+        public Wallet? Wallet { get; set; }
 
         // Legacy compatibility helpers
         [NotMapped]

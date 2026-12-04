@@ -39,8 +39,13 @@ namespace SwapIt.DAL.Models
 
         /// <summary>Text description of desired trade items when listing supports swaps.</summary>
         public string? WantedDescription { get; set; }
-        /// <summary>Optional cash top-up demanded or offered with the item in a swap trade (BR-01, BR-10).</summary>
+        /// <summary>Optional cash top-up amount (always non-negative magnitude) for a swap trade (BR-01, BR-10).</summary>
         public decimal CashTopUp { get; set; }
+        /// <summary>
+        /// Direction of the swap price difference relative to the listing owner.
+        /// Null on legacy rows preserves historical meaning (CashTopUp &gt; 0 means OwnerReceives).
+        /// </summary>
+        public PriceDifferenceDirection? PriceDifferenceDirection { get; set; }
         /// <summary>Current state: Active, Reserved, Sold, Swapped, Inactive (BR-03, BR-04).</summary>
         public ListingStatus Status { get; set; } = ListingStatus.Active;
         /// <summary>Soft-delete flag; soft-deleted listings are filtered out from public queries (BR-14).</summary>

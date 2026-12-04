@@ -10,6 +10,7 @@ using SwapIt.DAL.Repositories.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,6 +22,7 @@ namespace SwapIt.BLL.Services.Implementations
         private readonly IFeeCalculator _feeCalculator;
         private readonly IOrderLifecycleService _orderLifecycleService;
         private readonly INotificationService _notificationService;
+        private readonly IWalletService _walletService;
         private readonly TimeProvider _timeProvider;
 
         public SaleOrderService(
@@ -28,12 +30,14 @@ namespace SwapIt.BLL.Services.Implementations
             IFeeCalculator feeCalculator,
             IOrderLifecycleService orderLifecycleService,
             INotificationService notificationService,
+            IWalletService walletService,
             TimeProvider timeProvider)
         {
             _uow = uow;
             _feeCalculator = feeCalculator;
             _orderLifecycleService = orderLifecycleService;
             _notificationService = notificationService;
+            _walletService = walletService;
             _timeProvider = timeProvider;
         }
 
@@ -68,6 +72,8 @@ namespace SwapIt.BLL.Services.Implementations
             var itemPrice = listing.Price ?? 0m;
             var feeCalc = _feeCalculator.CalculateSaleDetails(itemPrice, feeSettings);
 
+            var wallet = await _walletService.EnsureWalletAsync(buyerId, ct);
+
             var savedAddresses = await _uow.Addresses.GetByUserIdAsync(buyerId, ct);
             var addressDtos = savedAddresses.Select(a => new AddressDto
             {
@@ -92,6 +98,7 @@ namespace SwapIt.BLL.Services.Implementations
                 ListingImagePath = coverImage,
                 ItemPrice = itemPrice,
                 ShippingFee = feeCalc.ShippingFee,
+                WalletBalance = wallet.Balance,
                 SellerName = listing.Owner?.FullName ?? "Seller",
                 SellerGovernorate = listing.Governorate,
                 SavedAddresses = addressDtos
@@ -102,146 +109,13 @@ namespace SwapIt.BLL.Services.Implementations
 
         public async Task<Result<OrderConfirmationDto>> PlaceOrderAsync(PlaceSaleOrderDto dto, Guid buyerId, CancellationToken ct = default)
         {
-            var listing = await _uow.Listings.Query(track: true)
-                .Include(l => l.ListingImages)
-                .Include(l => l.Owner)
-                .FirstOrDefaultAsync(l => l.Id == dto.ListingId && !l.IsDeleted, ct);
-
-            if (listing == null)
+            if (dto.PaymentMethod.HasValue && dto.PaymentMethod.Value != PaymentMethod.Wallet)
             {
-                return Result.Fail<OrderConfirmationDto>(ErrorCode.NotFound, "Listing not found.");
+                return Result.Fail<OrderConfirmationDto>(
+                    ErrorCode.ValidationError,
+                    "Wallet is the only supported payment method. Cash on Delivery and card payments are not accepted.");
             }
 
-            if (!ListingAvailabilityRules.CanBuy(listing, buyerId))
-            {
-                if (listing.OwnerId == buyerId)
-                {
-                    return Result.Fail<OrderConfirmationDto>(ErrorCode.ValidationError, "You cannot purchase your own item.");
-                }
-                return Result.Fail<OrderConfirmationDto>(ErrorCode.InvalidOperation, "This item is no longer available for purchase.");
-            }
-
-            var hasActiveOrder = await _uow.Orders.HasActiveOrderForListingAsync(dto.ListingId, ct);
-            if (hasActiveOrder)
-            {
-                return Result.Fail<OrderConfirmationDto>(ErrorCode.Conflict, "This item has already been reserved by another buyer.");
-            }
-
-            var address = await _uow.Addresses.GetByIdAsync(dto.DeliveryAddressId, ct);
-            if (address == null || address.UserId != buyerId)
-            {
-                return Result.Fail<OrderConfirmationDto>(ErrorCode.ValidationError, "Selected delivery address was not found in your saved addresses.");
-            }
-
-            var feeSettings = await _uow.Settings.GetFeeSettingsAsync(ct);
-            var itemPrice = listing.Price ?? 0m;
-            var feeCalc = _feeCalculator.CalculateSaleDetails(itemPrice, feeSettings);
-
-            var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
-            var orderId = Guid.NewGuid();
-            var orderNumber = OrderNumberGenerator.Generate(_timeProvider);
-
-            var order = new Order
-            {
-                Id = orderId,
-                OrderNumber = orderNumber,
-                Status = OrderStatus.Pending,
-                Type = OrderType.Sale,
-                PaymentMethod = dto.PaymentMethod,
-                PaymentStatus = dto.PaymentMethod == PaymentMethod.CashOnDelivery ? PaymentStatus.Unpaid : PaymentStatus.Paid,
-
-                ItemPrice = itemPrice,
-                CommissionPercent = feeCalc.CommissionPercent,
-                CommissionAmount = feeCalc.CommissionAmount,
-                ShippingFee = feeCalc.ShippingFee,
-                TotalAmount = feeCalc.TotalAmount,
-
-                DeliveryAddressLabel = address.Label,
-                DeliveryStreet = address.Street,
-                DeliveryCity = address.City,
-                DeliveryGovernorate = address.Governorate,
-                DeliveryPhoneNumber = address.PhoneNumber,
-
-                CreatedAt = nowUtc
-            };
-
-            // OrderItem snapshot
-            var coverImage = listing.ListingImages.OrderBy(i => i.SortOrder).Select(i => i.ImagePath).FirstOrDefault();
-            var orderItem = new OrderItem
-            {
-                Id = Guid.NewGuid(),
-                OrderId = orderId,
-                ListingId = listing.Id,
-                TitleSnapshot = listing.Title,
-                PriceSnapshot = itemPrice,
-                FromUserId = listing.OwnerId,
-                ToUserId = buyerId,
-                IsActive = true
-            };
-            order.OrderItems.Add(orderItem);
-
-            // OrderParties
-            var buyerParty = new OrderParty
-            {
-                Id = Guid.NewGuid(),
-                OrderId = orderId,
-                UserId = buyerId,
-                Role = PartyRole.Buyer,
-                PlatformFee = 0,
-                ShippingFee = feeCalc.ShippingFee,
-                AmountToPay = feeCalc.TotalAmount,
-                AmountToReceive = 0,
-                AddressLabel = address.Label,
-                Street = address.Street,
-                City = address.City,
-                Governorate = address.Governorate,
-                PhoneNumber = address.PhoneNumber,
-                DetailsConfirmed = true
-            };
-            order.OrderParties.Add(buyerParty);
-
-            var sellerParty = new OrderParty
-            {
-                Id = Guid.NewGuid(),
-                OrderId = orderId,
-                UserId = listing.OwnerId,
-                Role = PartyRole.Seller,
-                PlatformFee = feeCalc.CommissionAmount,
-                ShippingFee = 0,
-                AmountToPay = 0,
-                AmountToReceive = feeCalc.SellerEarnings,
-                Governorate = listing.Governorate,
-                DetailsConfirmed = false
-            };
-            order.OrderParties.Add(sellerParty);
-
-            // Initial status history
-            var history = new OrderStatusHistory
-            {
-                Id = Guid.NewGuid(),
-                OrderId = orderId,
-                FromStatus = null,
-                ToStatus = OrderStatus.Pending,
-                Note = string.IsNullOrWhiteSpace(dto.Notes) ? "Order placed by buyer." : dto.Notes.Trim(),
-                ChangedByUserId = buyerId,
-                ChangedAt = nowUtc
-            };
-            order.OrderStatusHistories.Add(history);
-
-            // Reserve listing
-            listing.Status = ListingStatus.Reserved;
-
-            // Notification for seller
-            _notificationService.Create(
-                listing.OwnerId,
-                NotificationType.OrderPlaced,
-                $"New Sale Order: {listing.Title}",
-                $"Buyer has placed order #{orderNumber} for '{listing.Title}'. Please confirm or reject the order.",
-                NotificationLinks.ResolveUrl(NotificationType.OrderPlaced, "Sale", orderId),
-                orderId,
-                "Sale");
-
-            // Transactional atomic save
             var hasAmbientTx = _uow.HasActiveTransaction;
             if (!hasAmbientTx)
             {
@@ -250,13 +124,251 @@ namespace SwapIt.BLL.Services.Implementations
 
             try
             {
+                var buyerUser = await _uow.Repository<ApplicationUser>().GetByIdAsync(buyerId, ct);
+                if (buyerUser == null || buyerUser.IsBlocked)
+                {
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    return Result.Fail<OrderConfirmationDto>(ErrorCode.Forbidden, "Your account is not permitted to place orders.");
+                }
+
+                var listing = await _uow.Listings.Query(track: true)
+                    .Include(l => l.ListingImages)
+                    .Include(l => l.Owner)
+                    .FirstOrDefaultAsync(l => l.Id == dto.ListingId && !l.IsDeleted, ct);
+
+                if (listing == null)
+                {
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    return Result.Fail<OrderConfirmationDto>(ErrorCode.NotFound, "Listing not found.");
+                }
+
+                if (!ListingAvailabilityRules.CanBuy(listing, buyerId))
+                {
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    if (listing.OwnerId == buyerId)
+                    {
+                        return Result.Fail<OrderConfirmationDto>(ErrorCode.ValidationError, "You cannot purchase your own item.");
+                    }
+                    return Result.Fail<OrderConfirmationDto>(ErrorCode.InvalidOperation, "This item is no longer available for purchase.");
+                }
+
+                var hasActiveOrder = await _uow.Orders.HasActiveOrderForListingAsync(dto.ListingId, ct);
+                if (hasActiveOrder)
+                {
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    return Result.Fail<OrderConfirmationDto>(ErrorCode.Conflict, "This item has already been reserved by another buyer.");
+                }
+
+                var address = await _uow.Addresses.GetByIdAsync(dto.DeliveryAddressId, ct);
+                if (address == null || address.UserId != buyerId)
+                {
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    return Result.Fail<OrderConfirmationDto>(ErrorCode.ValidationError, "Selected delivery address was not found in your saved addresses.");
+                }
+
+                var itemPrice = listing.Price ?? 0m;
+                if (itemPrice <= 0m)
+                {
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    return Result.Fail<OrderConfirmationDto>(ErrorCode.ValidationError, "This listing does not have a valid sale price.");
+                }
+
+                var feeSettings = await _uow.Settings.GetFeeSettingsAsync(ct);
+                var feeCalc = _feeCalculator.CalculateSaleDetails(itemPrice, feeSettings);
+
+                var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+                var wallet = await _uow.Wallets.GetByUserIdAsync(buyerId, track: true, ct);
+                if (wallet == null)
+                {
+                    wallet = new Wallet
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = buyerId,
+                        Balance = 0m,
+                        CreatedAt = nowUtc,
+                        UpdatedAt = nowUtc
+                    };
+                    await _uow.Wallets.AddAsync(wallet, ct);
+                }
+
+                if (wallet.Balance < feeCalc.TotalAmount)
+                {
+                    var shortfall = Math.Round(feeCalc.TotalAmount - wallet.Balance, 2, MidpointRounding.AwayFromZero);
+                    if (!hasAmbientTx) await _uow.RollbackAsync(ct);
+                    return Result.Fail<OrderConfirmationDto>(
+                        ErrorCode.ValidationError,
+                        $"Insufficient wallet balance. Shortfall: EGP {shortfall:N2}. Please top up your wallet first.");
+                }
+
+                var orderId = Guid.NewGuid();
+                var orderNumber = OrderNumberGenerator.Generate(_timeProvider);
+
+                var order = new Order
+                {
+                    Id = orderId,
+                    OrderNumber = orderNumber,
+                    Status = OrderStatus.Pending,
+                    Type = OrderType.Sale,
+                    PaymentMethod = PaymentMethod.Wallet,
+                    PaymentStatus = PaymentStatus.Paid,
+
+                    ItemPrice = feeCalc.ItemPrice,
+                    CommissionPercent = feeCalc.CommissionPercent,
+                    CommissionAmount = feeCalc.CommissionAmount,
+                    ShippingFee = feeCalc.ShippingFee,
+                    TotalAmount = feeCalc.TotalAmount,
+
+                    DeliveryAddressLabel = address.Label,
+                    DeliveryStreet = address.Street,
+                    DeliveryCity = address.City,
+                    DeliveryGovernorate = address.Governorate,
+                    DeliveryPhoneNumber = address.PhoneNumber,
+
+                    CreatedAt = nowUtc
+                };
+
+                // OrderItem snapshot
+                var coverImage = listing.ListingImages.OrderBy(i => i.SortOrder).Select(i => i.ImagePath).FirstOrDefault();
+                var orderItem = new OrderItem
+                {
+                    Id = Guid.NewGuid(),
+                    OrderId = orderId,
+                    ListingId = listing.Id,
+                    TitleSnapshot = listing.Title,
+                    PriceSnapshot = feeCalc.ItemPrice,
+                    FromUserId = listing.OwnerId,
+                    ToUserId = buyerId,
+                    IsActive = true
+                };
+                order.OrderItems.Add(orderItem);
+
+                // OrderParties
+                var buyerParty = new OrderParty
+                {
+                    Id = Guid.NewGuid(),
+                    OrderId = orderId,
+                    UserId = buyerId,
+                    Role = PartyRole.Buyer,
+                    PlatformFee = 0,
+                    ShippingFee = feeCalc.ShippingFee,
+                    AmountToPay = feeCalc.TotalAmount,
+                    AmountToReceive = 0,
+                    AddressLabel = address.Label,
+                    Street = address.Street,
+                    City = address.City,
+                    Governorate = address.Governorate,
+                    PhoneNumber = address.PhoneNumber,
+                    DetailsConfirmed = true
+                };
+                order.OrderParties.Add(buyerParty);
+
+                var sellerParty = new OrderParty
+                {
+                    Id = Guid.NewGuid(),
+                    OrderId = orderId,
+                    UserId = listing.OwnerId,
+                    Role = PartyRole.Seller,
+                    PlatformFee = feeCalc.CommissionAmount,
+                    ShippingFee = 0,
+                    AmountToPay = 0,
+                    AmountToReceive = feeCalc.SellerEarnings,
+                    Governorate = listing.Governorate,
+                    DetailsConfirmed = false
+                };
+                order.OrderParties.Add(sellerParty);
+
+                // Initial status history
+                var history = new OrderStatusHistory
+                {
+                    Id = Guid.NewGuid(),
+                    OrderId = orderId,
+                    FromStatus = null,
+                    ToStatus = OrderStatus.Pending,
+                    Note = string.IsNullOrWhiteSpace(dto.Notes) ? "Order placed by buyer and paid via wallet." : dto.Notes.Trim(),
+                    ChangedByUserId = buyerId,
+                    ChangedAt = nowUtc
+                };
+                order.OrderStatusHistories.Add(history);
+
+                // Debit buyer wallet and record transaction atomically with order + reservation
+                wallet.Balance = Math.Round(wallet.Balance - feeCalc.TotalAmount, 2, MidpointRounding.AwayFromZero);
+                wallet.UpdatedAt = nowUtc;
+
+                var walletTx = new WalletTransaction
+                {
+                    Id = Guid.NewGuid(),
+                    WalletId = wallet.Id,
+                    Type = WalletTransactionType.PurchasePayment,
+                    Status = WalletTransactionStatus.Succeeded,
+                    Amount = feeCalc.TotalAmount,
+                    BalanceAfter = wallet.Balance,
+                    Reference = $"WLT-PAY-{nowUtc:yyyyMMdd}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(4))}",
+                    IdempotencyKey = $"ORDER:{orderId}:PurchasePayment",
+                    OrderId = orderId,
+                    Description = $"Purchase payment for order #{orderNumber} ({listing.Title})",
+                    CreatedAt = nowUtc
+                };
+
+                // Reserve listing
+                listing.Status = ListingStatus.Reserved;
+
+                // Close competing pending swap proposals involving the purchased listing
+                var competingProposals = await _uow.SwapProposals.Query(track: true)
+                    .Where(p => p.Status == ProposalStatus.Pending &&
+                                (p.TargetListingId == listing.Id || p.OfferedListingId == listing.Id))
+                    .ToListAsync(ct);
+
+                foreach (var comp in competingProposals)
+                {
+                    comp.Status = ProposalStatus.Closed;
+                    comp.ResponseReason = "Listing was purchased in a sale order.";
+                    comp.RespondedAt = nowUtc;
+
+                    _notificationService.Create(
+                        comp.ProposerId,
+                        NotificationType.ProposalClosed,
+                        "Proposal Closed",
+                        $"Your swap proposal involving '{listing.Title}' was closed because the item was purchased.",
+                        NotificationLinks.ResolveUrl(NotificationType.ProposalClosed, "SwapProposal", comp.Id),
+                        comp.Id,
+                        "SwapProposal");
+                }
+
+                // Notification for seller
+                _notificationService.Create(
+                    listing.OwnerId,
+                    NotificationType.OrderPlaced,
+                    $"New Sale Order: {listing.Title}",
+                    $"Buyer has placed order #{orderNumber} for '{listing.Title}'. Please confirm or reject the order.",
+                    NotificationLinks.ResolveUrl(NotificationType.OrderPlaced, "Sale", orderId),
+                    orderId,
+                    "Sale");
+
                 await _uow.Orders.AddAsync(order, ct);
+                await _uow.Wallets.AddTransactionAsync(walletTx, ct);
                 await _uow.SaveChangesAsync(ct);
 
                 if (!hasAmbientTx)
                 {
                     await _uow.CommitAsync(ct);
                 }
+
+                var confirmationDto = new OrderConfirmationDto
+                {
+                    OrderId = order.Id,
+                    OrderNumber = order.OrderNumber,
+                    ListingId = listing.Id,
+                    ListingTitle = listing.Title,
+                    ListingImagePath = coverImage,
+                    ItemPrice = feeCalc.ItemPrice,
+                    ShippingFee = feeCalc.ShippingFee,
+                    TotalAmount = feeCalc.TotalAmount,
+                    PaymentMethod = order.PaymentMethod,
+                    DeliveryAddressSummary = $"{address.Street}, {address.City}, {address.Governorate}",
+                    CreatedAt = nowUtc
+                };
+
+                return Result.Ok(confirmationDto);
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -264,7 +376,7 @@ namespace SwapIt.BLL.Services.Implementations
                 {
                     await _uow.RollbackAsync(ct);
                 }
-                return Result.Fail<OrderConfirmationDto>(ErrorCode.Conflict, "This listing was modified by another user. Please refresh and try again.");
+                return Result.Fail<OrderConfirmationDto>(ErrorCode.Conflict, "This listing or your wallet was modified concurrently. Please refresh and try again.");
             }
             catch
             {
@@ -274,23 +386,6 @@ namespace SwapIt.BLL.Services.Implementations
                 }
                 throw;
             }
-
-            var confirmationDto = new OrderConfirmationDto
-            {
-                OrderId = order.Id,
-                OrderNumber = order.OrderNumber,
-                ListingId = listing.Id,
-                ListingTitle = listing.Title,
-                ListingImagePath = coverImage,
-                ItemPrice = itemPrice,
-                ShippingFee = feeCalc.ShippingFee,
-                TotalAmount = feeCalc.TotalAmount,
-                PaymentMethod = order.PaymentMethod,
-                DeliveryAddressSummary = $"{address.Street}, {address.City}, {address.Governorate}",
-                CreatedAt = nowUtc
-            };
-
-            return Result.Ok(confirmationDto);
         }
 
         public async Task<Result<BuyerOrderDetailsDto>> GetBuyerOrderDetailsAsync(Guid orderId, Guid buyerId, CancellationToken ct = default)
@@ -333,12 +428,18 @@ namespace SwapIt.BLL.Services.Implementations
                 sellerRating = avg > 0 ? avg : 5.0m;
             }
 
+            var buyerParty = order.OrderParties.FirstOrDefault(p => p.UserId == buyerId && p.Role == PartyRole.Buyer);
+            var orderWalletTxs = order.PaymentMethod == PaymentMethod.Wallet
+                ? await _uow.Wallets.GetSucceededTransactionsByOrderIdsAsync(new[] { order.Id }, ct)
+                : Array.Empty<WalletTransaction>();
+            var derivedPayment = WalletPaymentStatusResolver.Derive(order, orderWalletTxs);
+
             var dto = new BuyerOrderDetailsDto
             {
                 OrderId = order.Id,
                 OrderNumber = order.OrderNumber,
                 Status = order.Status,
-                PaymentStatus = order.PaymentStatus,
+                PaymentStatus = derivedPayment.Status,
                 PaymentMethod = order.PaymentMethod,
                 CreatedAt = order.CreatedAt,
                 CompletedAt = order.CompletedAt,
@@ -366,6 +467,9 @@ namespace SwapIt.BLL.Services.Implementations
                 DeliveryGovernorate = order.DeliveryGovernorate ?? string.Empty,
 
                 StatusHistories = histories,
+                ReceiptConfirmed = buyerParty?.ReceiptConfirmed ?? false,
+                WalletPaidAmount = derivedPayment.TotalPaid,
+                WalletRefundedAmount = derivedPayment.TotalRefunded,
                 HasReviewed = hasReviewed
             };
 
@@ -407,12 +511,17 @@ namespace SwapIt.BLL.Services.Implementations
                     ChangedByName = h.ChangedByUser?.FullName ?? "System"
                 }).ToList();
 
+            var orderWalletTxs = order.PaymentMethod == PaymentMethod.Wallet
+                ? await _uow.Wallets.GetSucceededTransactionsByOrderIdsAsync(new[] { order.Id }, ct)
+                : Array.Empty<WalletTransaction>();
+            var derivedPayment = WalletPaymentStatusResolver.Derive(order, orderWalletTxs);
+
             var dto = new SellerOrderDetailsDto
             {
                 OrderId = order.Id,
                 OrderNumber = order.OrderNumber,
                 Status = order.Status,
-                PaymentStatus = order.PaymentStatus,
+                PaymentStatus = derivedPayment.Status,
                 CreatedAt = order.CreatedAt,
 
                 ListingId = item?.ListingId ?? Guid.Empty,
@@ -431,6 +540,12 @@ namespace SwapIt.BLL.Services.Implementations
                 TrackingNumber = order.TrackingNumber,
                 ShippedAt = order.ShippedAt,
                 DeliveredAt = order.DeliveredAt,
+
+                ProblemNote = order.ProblemNote,
+                CancelReason = order.CancelReason,
+                CompletedAt = order.CompletedAt,
+                BuyerReceiptConfirmed = buyerParty?.ReceiptConfirmed ?? false,
+                WalletCreditedAmount = derivedPayment.TotalSettled,
 
                 StatusHistories = histories
             };
@@ -560,6 +675,56 @@ namespace SwapIt.BLL.Services.Implementations
                 "Buyer",
                 note: "Buyer confirmed item receipt.",
                 ct: ct);
+        }
+
+        public async Task<Result> RecordLateSaleReceiptAsync(Guid orderId, Guid buyerId, CancellationToken ct = default)
+        {
+            var order = await _uow.Orders.Query(track: true)
+                .Include(o => o.OrderParties)
+                    .ThenInclude(p => p.User)
+                .Include(o => o.OrderStatusHistories)
+                .FirstOrDefaultAsync(o => o.Id == orderId &&
+                    o.Type == OrderType.Sale &&
+                    o.OrderParties.Any(p => p.UserId == buyerId && p.Role == PartyRole.Buyer), ct);
+
+            if (order == null)
+            {
+                return Result.Fail(ErrorCode.NotFound, "Order not found.");
+            }
+
+            if (order.Status != OrderStatus.Completed)
+            {
+                return Result.Fail(ErrorCode.InvalidOperation, "Late receipt acknowledgment is only available for already completed sale orders.");
+            }
+
+            var buyerParty = order.OrderParties.FirstOrDefault(p => p.UserId == buyerId && p.Role == PartyRole.Buyer);
+            if (buyerParty == null)
+            {
+                return Result.Fail(ErrorCode.NotFound, "Party record not found.");
+            }
+
+            if (buyerParty.ReceiptConfirmed)
+            {
+                return Result.Ok();
+            }
+
+            buyerParty.ReceiptConfirmed = true;
+            var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+
+            var history = new OrderStatusHistory
+            {
+                Id = Guid.NewGuid(),
+                OrderId = order.Id,
+                FromStatus = OrderStatus.Completed,
+                ToStatus = OrderStatus.Completed,
+                Note = $"[Late Acknowledgment] Buyer '{buyerParty.User?.FullName ?? "Buyer"}' recorded item receipt on previously completed order.",
+                ChangedByUserId = buyerId,
+                ChangedAt = nowUtc
+            };
+            await _uow.Repository<OrderStatusHistory>().AddAsync(history, ct);
+
+            await _uow.SaveChangesAsync(ct);
+            return Result.Ok();
         }
 
         public async Task<Result> BuyerReportProblemAsync(Guid orderId, Guid buyerId, string note, CancellationToken ct = default)

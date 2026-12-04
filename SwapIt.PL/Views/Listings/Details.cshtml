@@ -192,7 +192,7 @@
                             @if (listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Swap || listing.ListingType == SwapIt.DAL.Models.Enums.ListingType.Both)
                             {
                                 <a asp-controller="Swaps" asp-action="Propose" asp-route-targetListingId="@listing.Id" class="btn btn-outline-accent py-2 fw-semibold fs-6">
-                                    <i class="bi bi-arrow-left-right me-1"></i> Propose a Swap
+                                    <i class="bi bi-arrow-left-right me-1"></i> Propose Swap
                                 </a>
                             }
                         }
@@ -243,23 +243,26 @@
                             </div>
                         }
 
+                        @{
+                            var (priceDiffDir, priceDiffAmt) = SwapIt.BLL.Rules.PriceDifferenceRules.Resolve(listing);
+                        }
                         <div class="small">
-                            <span class="fw-bold text-muted">Cash Top-Up: </span>
-                            @if (listing.CashTopUp > 0)
+                            <span class="fw-bold text-muted">Price difference: </span>
+                            @if (priceDiffDir == SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerPays && priceDiffAmt > 0)
                             {
-                                <span class="fw-bold text-teal" style="color: var(--primary-teal);">
-                                    Seller offers +EGP @listing.CashTopUp.ToString("N0") cash top-up with this item
+                                <span class="fw-bold text-success">
+                                    Owner offers to pay +EGP @priceDiffAmt.ToString("N0") price difference to proposer
                                 </span>
                             }
-                            else if (listing.CashTopUp < 0)
+                            else if (priceDiffDir == SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerReceives && priceDiffAmt > 0)
                             {
                                 <span class="fw-bold text-accent" style="color: var(--accent-orange);">
-                                    Seller expects buyer to add +EGP @Math.Abs(listing.CashTopUp).ToString("N0") cash
+                                    Owner requests +EGP @priceDiffAmt.ToString("N0") price difference from proposer
                                 </span>
                             }
                             else
                             {
-                                <span class="text-muted">Even trade preferred (no cash top-up requested)</span>
+                                <span class="text-muted">Even trade preferred (no price difference)</span>
                             }
                         </div>
                     </div>

@@ -97,6 +97,17 @@ namespace SwapIt.PL.Controllers
                 return View(model);
             }
 
+            var nowUtc = DateTime.UtcNow;
+            _db.Wallets.Add(new Wallet
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                Balance = 0m,
+                CreatedAt = nowUtc,
+                UpdatedAt = nowUtc
+            });
+            await _db.SaveChangesAsync();
+
             await transaction.CommitAsync();
             _logger.LogInformation("New user registered successfully: {UserId} ({Email})", user.Id, user.Email);
 

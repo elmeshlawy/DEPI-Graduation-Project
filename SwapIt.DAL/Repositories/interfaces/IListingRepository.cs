@@ -28,6 +28,7 @@ namespace SwapIt.DAL.Repositories.Interfaces
             string? sortBy,
             int page,
             int pageSize,
+            Guid? excludeOwnerId = null,
             CancellationToken ct = default);
 
         /// <summary>Retrieves up to max similar active listings within the same category (excluding current item).</summary>

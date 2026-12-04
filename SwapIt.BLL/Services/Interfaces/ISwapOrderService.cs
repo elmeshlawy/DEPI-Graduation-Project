@@ -13,6 +13,7 @@ namespace SwapIt.BLL.Services.Interfaces
         Task<Result> ConfirmSwapOrderDetailsAsync(ConfirmSwapOrderDto dto, Guid userId, CancellationToken ct = default);
         Task<Result<SwapOrderDetailsDto>> GetSwapOrderDetailsAsync(Guid orderId, Guid userId, CancellationToken ct = default);
         Task<Result> ConfirmSwapReceiptAsync(Guid orderId, Guid userId, CancellationToken ct = default);
+        Task<Result> RecordLateSwapReceiptAsync(Guid orderId, Guid userId, CancellationToken ct = default);
         Task<Result> CancelSwapOrderAsync(Guid orderId, Guid userId, string? reason, CancellationToken ct = default);
     }
 }

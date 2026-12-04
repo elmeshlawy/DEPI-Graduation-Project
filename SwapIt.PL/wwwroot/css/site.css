@@ -105,22 +105,34 @@ a:hover {
   box-shadow: 0 0 0 0.25rem rgba(15, 118, 110, 0.25);
 }
 
-.btn-primary {
+.btn-primary,
+.btn-teal {
   background-color: var(--primary-teal);
   border-color: var(--primary-teal);
   color: #FFFFFF;
 }
 
-.btn-primary:hover, .btn-primary:focus {
+.btn-primary:hover, .btn-primary:focus,
+.btn-teal:hover, .btn-teal:focus {
   background-color: var(--primary-teal-hover);
   border-color: var(--primary-teal-hover);
   color: #FFFFFF;
 }
 
-.btn-accent {
+.btn-accent,
+.btn-accent:not(:disabled):not(.disabled) {
   background-color: var(--accent-orange);
   border-color: var(--accent-orange);
   color: #FFFFFF;
+  opacity: 1;
+}
+
+.btn-accent:disabled,
+.btn-accent.disabled {
+  background-color: var(--accent-orange);
+  border-color: var(--accent-orange);
+  color: #FFFFFF;
+  opacity: 0.55;
 }
 
 .btn-accent:hover, .btn-accent:focus {
@@ -130,15 +142,46 @@ a:hover {
   box-shadow: 0 0 0 0.25rem rgba(249, 115, 22, 0.25);
 }
 
-.btn-outline-primary {
+.btn-outline-primary,
+.btn-outline-teal {
   color: var(--primary-teal);
   border-color: var(--primary-teal);
   background-color: transparent;
 }
 
-.btn-outline-primary:hover {
+.btn-outline-primary:hover,
+.btn-outline-teal:hover {
   background-color: var(--primary-teal);
+  border-color: var(--primary-teal);
   color: #FFFFFF;
+}
+
+.text-teal {
+  color: var(--primary-teal) !important;
+}
+
+.text-orange {
+  color: var(--accent-orange-hover) !important;
+}
+
+.bg-teal-subtle {
+  background-color: var(--primary-teal-tint) !important;
+}
+
+.bg-orange-subtle {
+  background-color: var(--accent-orange-tint) !important;
+}
+
+.border-teal {
+  border-color: var(--primary-teal) !important;
+}
+
+.border-teal-subtle {
+  border-color: #99F6E4 !important;
+}
+
+.border-orange-subtle {
+  border-color: #FED7AA !important;
 }
 
 .btn-outline-accent {

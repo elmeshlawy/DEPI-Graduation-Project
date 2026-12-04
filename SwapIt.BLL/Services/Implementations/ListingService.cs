@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SwapIt.BLL.Common;
 using SwapIt.BLL.DTOs.Category;
 using SwapIt.BLL.DTOs.Listing;
+using SwapIt.BLL.Rules;
 using SwapIt.BLL.Services.Interfaces;
 using SwapIt.DAL.Models;
 using SwapIt.DAL.Models.Enums;
@@ -38,7 +39,7 @@ namespace SwapIt.BLL.Services.Implementations
         public async Task<Result<PagedResult<ListingCardDto>>> BrowseAsync(ListingFilterDto filter, int page = 1, CancellationToken ct = default)
         {
             if (page < 1) page = 1;
-            const int pageSize = 12;
+            var pageSize = filter.PageSize > 0 ? Math.Clamp(filter.PageSize, 1, 48) : 12;
 
             var safeQuery = filter.Query?.Trim();
             if (!string.IsNullOrWhiteSpace(safeQuery) && safeQuery.Length > 100)
@@ -61,6 +62,7 @@ namespace SwapIt.BLL.Services.Implementations
                 safeSort,
                 page,
                 pageSize,
+                filter.ExcludeOwnerId,
                 ct);
 
             var dtos = items.Select(l => new ListingCardDto
@@ -91,7 +93,8 @@ namespace SwapIt.BLL.Services.Implementations
                 MaxPrice = filter.MaxPrice,
                 SortBy = safeSort,
                 Page = page,
-                PageSize = pageSize
+                PageSize = pageSize,
+                ExcludeOwnerId = filter.ExcludeOwnerId
             };
 
             var paged = new PagedResult<ListingCardDto>(dtos, totalCount, page, pageSize, normalizedFilter);
@@ -162,6 +165,8 @@ namespace SwapIt.BLL.Services.Implementations
                 categoryMap = loadedCategories.ToDictionary(c => c.Id, c => c.Name);
             }
 
+            var (resolvedDirection, resolvedCashTopUp) = PriceDifferenceRules.Resolve(listing);
+
             var dto = new ListingDetailsDto
             {
                 Id = listing.Id,
@@ -175,7 +180,8 @@ namespace SwapIt.BLL.Services.Implementations
                 Price = listing.Price,
                 AcceptAnyCategory = listing.AcceptAnyCategory,
                 WantedDescription = listing.WantedDescription,
-                CashTopUp = listing.CashTopUp,
+                PriceDifferenceDirection = resolvedDirection,
+                CashTopUp = resolvedCashTopUp,
                 Status = listing.Status,
                 CreatedAt = listing.CreatedAt,
                 Images = listing.ListingImages.OrderBy(i => i.SortOrder).Select(i => new ListingImageDto
@@ -238,7 +244,7 @@ namespace SwapIt.BLL.Services.Implementations
         public async Task<Result<IReadOnlyList<ListingCardDto>>> GetLatestAsync(int count = 8, CancellationToken ct = default)
         {
             var (items, _) = await _unitOfWork.Listings.SearchActivePagedAsync(
-                null, null, null, null, null, null, null, "newest", 1, count, ct);
+                null, null, null, null, null, null, null, "newest", 1, count, excludeOwnerId: null, ct: ct);
 
             var dtos = items.Select(l => new ListingCardDto
             {
@@ -269,7 +275,7 @@ namespace SwapIt.BLL.Services.Implementations
             }
 
             // BR-01: Validation
-            var validation = await ValidateListingFieldsAsync(dto.Title, dto.Description, dto.CategoryId, dto.Condition, dto.Governorate, dto.ListingType, dto.Price, dto.AcceptAnyCategory, dto.AcceptedCategoryIds, dto.CashTopUp, ct);
+            var validation = await ValidateListingFieldsAsync(dto.Title, dto.Description, dto.CategoryId, dto.Condition, dto.Governorate, dto.ListingType, dto.Price, dto.AcceptAnyCategory, dto.AcceptedCategoryIds, dto.PriceDifferenceDirection, dto.CashTopUp, ct);
             if (!validation.IsSuccess)
                 return Result<Guid>.Fail(validation.ErrorCode, validation.Message, validation.Errors);
 
@@ -303,6 +309,9 @@ namespace SwapIt.BLL.Services.Implementations
 
             // Price rule: Swap forces price to null
             decimal? finalPrice = dto.ListingType == ListingType.Swap ? null : dto.Price;
+            var (resolvedDirection, resolvedAmount) = dto.ListingType != ListingType.Sale
+                ? PriceDifferenceRules.Resolve(dto.PriceDifferenceDirection, dto.CashTopUp)
+                : (PriceDifferenceDirection.None, 0m);
 
             var listing = new Listing
             {
@@ -316,7 +325,8 @@ namespace SwapIt.BLL.Services.Implementations
                 Price = finalPrice,
                 AcceptAnyCategory = dto.AcceptAnyCategory,
                 WantedDescription = dto.ListingType != ListingType.Sale ? dto.WantedDescription?.Trim() : null,
-                CashTopUp = dto.ListingType != ListingType.Sale ? Math.Max(0, dto.CashTopUp) : 0m,
+                PriceDifferenceDirection = resolvedDirection,
+                CashTopUp = resolvedAmount,
                 Status = ListingStatus.Active, // New listings are Active immediately
                 CreatedAt = _timeProvider.GetUtcNow().UtcDateTime
             };
@@ -362,7 +372,7 @@ namespace SwapIt.BLL.Services.Implementations
             if (await _unitOfWork.Orders.HasActiveOrderForListingAsync(id, ct))
                 return Result.Fail(ErrorCode.InvalidOperation, "Cannot edit a listing that has an open order.");
 
-            var validation = await ValidateListingFieldsAsync(dto.Title, dto.Description, dto.CategoryId, dto.Condition, dto.Governorate, dto.ListingType, dto.Price, dto.AcceptAnyCategory, dto.AcceptedCategoryIds, dto.CashTopUp, ct);
+            var validation = await ValidateListingFieldsAsync(dto.Title, dto.Description, dto.CategoryId, dto.Condition, dto.Governorate, dto.ListingType, dto.Price, dto.AcceptAnyCategory, dto.AcceptedCategoryIds, dto.PriceDifferenceDirection, dto.CashTopUp, ct);
             if (!validation.IsSuccess)
                 return Result.Fail(validation.ErrorCode, validation.Message, validation.Errors);
 
@@ -411,7 +421,11 @@ namespace SwapIt.BLL.Services.Implementations
             listing.Price = dto.ListingType == ListingType.Swap ? null : dto.Price;
             listing.AcceptAnyCategory = dto.AcceptAnyCategory;
             listing.WantedDescription = dto.ListingType != ListingType.Sale ? dto.WantedDescription?.Trim() : null;
-            listing.CashTopUp = dto.ListingType != ListingType.Sale ? Math.Max(0, dto.CashTopUp) : 0m;
+            var (resolvedDirection, resolvedAmount) = dto.ListingType != ListingType.Sale
+                ? PriceDifferenceRules.Resolve(dto.PriceDifferenceDirection, dto.CashTopUp)
+                : (PriceDifferenceDirection.None, 0m);
+            listing.PriceDifferenceDirection = resolvedDirection;
+            listing.CashTopUp = resolvedAmount;
 
             int sortOrder = 1;
             foreach (var image in keepingImages)
@@ -639,6 +653,7 @@ namespace SwapIt.BLL.Services.Implementations
             decimal? price,
             bool acceptAnyCategory,
             List<Guid>? acceptedCategoryIds,
+            PriceDifferenceDirection? priceDifferenceDirection,
             decimal cashTopUp,
             CancellationToken ct)
         {
@@ -670,7 +685,19 @@ namespace SwapIt.BLL.Services.Implementations
             }
 
             if (cashTopUp < 0)
-                errors["CashTopUp"] = new[] { "Cash top-up cannot be negative." };
+                errors["CashTopUp"] = new[] { "Price difference cannot be negative." };
+
+            if (listingType is ListingType.Swap or ListingType.Both)
+            {
+                if (priceDifferenceDirection.HasValue && !Enum.IsDefined(typeof(PriceDifferenceDirection), priceDifferenceDirection.Value))
+                {
+                    errors["PriceDifferenceDirection"] = new[] { "Please select a valid swap price difference option." };
+                }
+                else if (priceDifferenceDirection is PriceDifferenceDirection.OwnerPays or PriceDifferenceDirection.OwnerReceives && cashTopUp <= 0)
+                {
+                    errors["CashTopUp"] = new[] { "Please enter a positive price difference amount greater than EGP 0." };
+                }
+            }
 
             if (listingType is ListingType.Swap or ListingType.Both)
             {

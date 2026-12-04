@@ -147,7 +147,7 @@
                                 data-bs-toggle="modal"
                                 data-bs-target="#confirmModal"
                                 data-confirm-title="Cancel Purchase"
-                                data-confirm-message="Are you sure you want to cancel order #@Model.OrderNumber? Any simulated payment held will be refunded."
+                                data-confirm-message="Are you sure you want to cancel order #@Model.OrderNumber? @(Model.PaymentMethod == SwapIt.DAL.Models.Enums.PaymentMethod.Wallet ? "The full wallet payment including shipping will be refunded to your wallet." : "Any simulated payment held will be refunded.")"
                                 data-confirm-action="@Url.Action("Cancel", "Orders", new { id = Model.OrderId })"
                                 data-confirm-btn-text="Cancel Order"
                                 data-confirm-btn-class="btn-danger">

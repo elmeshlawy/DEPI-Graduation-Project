@@ -1,10 +1,13 @@
 @model SwapIt.PL.ViewModels.CheckoutViewModel
 @{
-    ViewData["Title"] = "Secure Simulated Checkout";
+    ViewData["Title"] = "Checkout - " + Model.ListingTitle;
     var img = !string.IsNullOrEmpty(Model.ListingImagePath) ? Model.ListingImagePath : "/images/placeholder.svg";
 }
 
-<div class="container py-5">
+<div class="container py-5"
+     id="saleCheckoutRoot"
+     data-listing-id="@Model.ListingId"
+     data-total-due="@Model.TotalAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)">
     <nav aria-label="breadcrumb" class="mb-4">
         <ol class="breadcrumb small">
             <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Home</a></li>
@@ -15,41 +18,85 @@
 
     <div class="row g-4">
         <div class="col-12 col-lg-7">
-            <form asp-controller="Orders" asp-action="Checkout" method="post" novalidate id="checkoutForm">
-                @Html.AntiForgeryToken()
-                <input type="hidden" asp-for="ListingId" />
-                <input type="hidden" asp-for="ListingTitle" />
-                <input type="hidden" asp-for="ItemPrice" />
-                <input type="hidden" asp-for="ShippingFee" />
+            @* Inline Add Address Panel (kept outside/independent of main submit, updates radio list via JS) *@
+            <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-geo-alt-fill text-teal" style="color: var(--primary-teal);"></i>
+                        1. Select Delivery Address
+                    </h5>
+                    <button type="button" class="btn btn-sm btn-outline-teal no-loading" id="saleToggleInlineAddressBtn">
+                        <i class="bi bi-plus-lg me-1"></i> Add Address
+                    </button>
+                </div>
 
-                <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-3 small mb-4"></div>
-
-                <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h5 class="fw-bold mb-0 d-flex align-items-center gap-2">
-                            <i class="bi bi-geo-alt-fill text-teal" style="color: var(--primary-teal);"></i>
-                            1. Select Delivery Address
-                        </h5>
-                        <a asp-controller="Addresses" asp-action="Create" class="btn btn-sm btn-outline-primary" target="_blank">
-                            <i class="bi bi-plus-lg me-1"></i> Add New Address
-                        </a>
+                <div id="saleInlineAddressPanel" class="card bg-light border rounded-3 p-3 mb-3 d-none" data-submit-url="@Url.Action("AddAddressInline", "Orders")">
+                    <h6 class="fw-bold text-dark mb-2">Add Delivery Address</h6>
+                    <div id="saleInlineAddressError" class="alert alert-danger small d-none mb-2 py-2"></div>
+                    <div class="row g-2">
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-semibold text-muted" for="saleInlineAddrLabel">Label *</label>
+                            <input type="text" id="saleInlineAddrLabel" class="form-control form-control-sm" placeholder="Home, Office..." />
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-semibold text-muted" for="saleInlineAddrGov">Governorate *</label>
+                            <select id="saleInlineAddrGov" class="form-select form-select-sm">
+                                <option value="">Select Governorate</option>
+                                @foreach (var gov in SwapIt.DAL.Models.EgyptGovernorates.All)
+                                {
+                                    <option value="@gov">@gov</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-semibold text-muted" for="saleInlineAddrCity">City / District *</label>
+                            <input type="text" id="saleInlineAddrCity" class="form-control form-control-sm" placeholder="Nasr City, Dokki..." />
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-semibold text-muted" for="saleInlineAddrPhone">Phone *</label>
+                            <input type="text" id="saleInlineAddrPhone" class="form-control form-control-sm" placeholder="01012345678" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold text-muted" for="saleInlineAddrStreet">Street &amp; Building *</label>
+                            <input type="text" id="saleInlineAddrStreet" class="form-control form-control-sm" placeholder="15 Main St, Apt 4" />
+                        </div>
+                        <div class="col-12 d-flex justify-content-between align-items-center mt-2">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="saleInlineAddrDefault" />
+                                <label class="form-check-label small" for="saleInlineAddrDefault">Set as default</label>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-light border no-loading" id="saleCancelInlineAddressBtn">Cancel</button>
+                                <button type="button" class="btn btn-sm btn-teal no-loading" id="saleSaveInlineAddressBtn">Save Address</button>
+                            </div>
+                        </div>
                     </div>
+                </div>
 
-                    @if (Model.SavedAddresses != null && Model.SavedAddresses.Any())
-                    {
-                        <div class="d-flex flex-column gap-2 mb-2">
+                <form asp-controller="Orders" asp-action="Checkout" method="post" novalidate id="checkoutForm">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" asp-for="ListingId" />
+                    <input type="hidden" asp-for="ListingTitle" />
+                    <input type="hidden" asp-for="ItemPrice" />
+                    <input type="hidden" asp-for="ShippingFee" />
+
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-3 small mb-3"></div>
+
+                    <div class="d-flex flex-column gap-2 mb-2" id="saleSavedAddressesList">
+                        @if (Model.SavedAddresses != null && Model.SavedAddresses.Any())
+                        {
                             @foreach (var addr in Model.SavedAddresses)
                             {
                                 var isChecked = Model.SelectedAddressId == addr.Id || (Model.SelectedAddressId == Guid.Empty && addr.IsDefault);
-                                <label class="card p-3 rounded-3 border cursor-pointer @(isChecked ? "border-primary bg-light bg-opacity-25" : "")" style="cursor: pointer;">
+                                <label class="card p-3 rounded-3 border cursor-pointer sale-address-card @(isChecked ? "border-teal bg-teal-subtle shadow-xs" : "")" style="cursor: pointer;">
                                     <div class="d-flex align-items-start gap-3">
-                                        <input class="form-check-input mt-1" type="radio" asp-for="SelectedAddressId" value="@addr.Id" checked="@(isChecked ? "checked" : null)" />
+                                        <input class="form-check-input sale-address-radio mt-1" type="radio" asp-for="SelectedAddressId" value="@addr.Id" checked="@(isChecked ? "checked" : null)" />
                                         <div class="flex-grow-1">
                                             <div class="d-flex justify-content-between align-items-center mb-1">
                                                 <span class="fw-bold text-dark">@addr.Label</span>
                                                 @if (addr.IsDefault)
                                                 {
-                                                    <span class="badge bg-teal-tint text-teal" style="background-color: var(--primary-teal-tint); color: var(--primary-teal);">Default</span>
+                                                    <span class="badge bg-teal-subtle text-teal">Default</span>
                                                 }
                                             </div>
                                             <div class="small text-muted mb-1">@addr.Street, @addr.City, @addr.Governorate</div>
@@ -58,65 +105,119 @@
                                     </div>
                                 </label>
                             }
-                        </div>
-                        <span asp-validation-for="SelectedAddressId" class="text-danger small mt-1 d-block"></span>
-                    }
-                    else
-                    {
-                        <div class="alert alert-warning rounded-3 small mb-0">
-                            <i class="bi bi-exclamation-triangle-fill me-1"></i> You don't have any saved shipping addresses yet.
-                            <a asp-controller="Addresses" asp-action="Create" class="fw-bold text-dark text-decoration-underline ms-1">Please add an address</a> to continue with your order.
-                        </div>
-                    }
-                </div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-warning rounded-3 small mb-0" id="saleNoAddressesNotice">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i> You don't have any saved shipping addresses yet.
+                                Click <strong>Add Address</strong> above to add one inline.
+                            </div>
+                        }
+                    </div>
+                    <span asp-validation-for="SelectedAddressId" class="text-danger small mt-1 d-block mb-3"></span>
 
-                <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+                    <hr class="my-3" />
+
                     <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
-                        <i class="bi bi-credit-card-2-front-fill text-teal" style="color: var(--primary-teal);"></i>
-                        2. Payment Method (Simulated)
+                        <i class="bi bi-wallet2 text-teal" style="color: var(--primary-teal);"></i>
+                        2. Wallet Payment
                     </h5>
 
-                    <div class="d-flex flex-column gap-3 mb-3">
-                        <label class="card p-3 rounded-3 border cursor-pointer" style="cursor: pointer;">
-                            <div class="d-flex align-items-center gap-3">
-                                <input class="form-check-input" type="radio" asp-for="PaymentMethod" value="CashOnDelivery" id="payCOD" checked />
-                                <div class="flex-grow-1">
-                                    <div class="fw-bold text-dark">
-                                        <i class="bi bi-cash me-1 text-success"></i> Cash on Delivery
-                                    </div>
-                                    <div class="text-muted small">Pay courier in cash upon inspecting and receiving your package.</div>
-                                </div>
-                            </div>
-                        </label>
-
-                        <label class="card p-3 rounded-3 border cursor-pointer" style="cursor: pointer;">
-                            <div class="d-flex align-items-center gap-3">
-                                <input class="form-check-input" type="radio" asp-for="PaymentMethod" value="OnlineSimulated" id="payOnline" />
-                                <div class="flex-grow-1">
-                                    <div class="fw-bold text-dark">
-                                        <i class="bi bi-credit-card me-1 text-primary"></i> Simulated Card / Escrow
-                                    </div>
-                                    <div class="text-muted small">Simulated card payment held in platform escrow until delivery approval.</div>
-                                </div>
-                            </div>
-                        </label>
+                    <div class="p-3 rounded-3 border bg-light mb-3 small">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Item Price</span>
+                            <span class="fw-semibold text-dark">EGP @Model.ItemPrice.ToString("N2")</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Courier Shipping Fee</span>
+                            <span class="fw-semibold text-dark">EGP @Model.ShippingFee.ToString("N2")</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted">Total Due</span>
+                            <span class="fw-bold text-dark">EGP @Model.TotalAmount.ToString("N2")</span>
+                        </div>
+                        <hr class="my-2" />
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="text-muted">Your Wallet Balance</span>
+                            <span id="saleWalletBalanceDisplay" class="fw-bold fs-6 @(Model.HasSufficientFunds ? "text-success" : "text-danger")">
+                                EGP @Model.WalletBalance.ToString("N2")
+                            </span>
+                        </div>
                     </div>
 
-                    <div class="mt-3">
+                    <div id="saleShortfallBox" class="alert alert-warning rounded-3 small mb-3 @(Model.HasSufficientFunds ? "d-none" : "")">
+                        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
+                            <div>
+                                <div class="fw-bold text-dark mb-1">
+                                    <i class="bi bi-exclamation-triangle-fill me-1 text-warning-emphasis"></i>
+                                    Insufficient Wallet Funds
+                                </div>
+                                <div>
+                                    Shortfall: <strong class="text-danger" id="saleShortfallAmount">EGP @Model.Shortfall.ToString("N2")</strong>.
+                                    Top up below, then click <strong>Pay with Wallet</strong> to confirm your order.
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-accent btn-sm text-nowrap shadow-xs no-loading" id="saleToggleInlineTopUpBtn">
+                                <i class="bi bi-plus-circle me-1"></i> Top Up Wallet
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="saleInlineTopUpSuccessBanner" class="alert alert-success small rounded-3 mb-3 d-none"></div>
+
+                    <div id="saleTopUpPanel" class="card bg-light border rounded-3 p-3 mb-3 d-none" data-submit-url="@Url.Action("TopUpInline", "Orders")">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-dark mb-0"><i class="bi bi-wallet-fill me-1 text-teal"></i>Simulated Wallet Top-Up</h6>
+                            <button type="button" class="btn-close btn-sm" aria-label="Close" id="saleCloseInlineTopUpBtn"></button>
+                        </div>
+                        <div id="saleInlineTopUpError" class="alert alert-danger small d-none mb-2 py-2"></div>
+                        <input type="hidden" id="saleInlineTopUpIdempotencyKey" value="@Model.TopUpIdempotencyKey" />
+                        <div class="row g-2 align-items-end">
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-semibold text-muted" for="saleInlineTopUpCard">Simulated Test Card</label>
+                                <select id="saleInlineTopUpCard" class="form-select form-select-sm">
+                                    @foreach (var card in Model.TestCards)
+                                    {
+                                        <option value="@card.Id">@card.Label (@card.Brand &bull;&bull;&bull;&bull; @card.Last4)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-sm-3">
+                                <label class="form-label small fw-semibold text-muted" for="saleInlineTopUpAmount">Amount (EGP)</label>
+                                <input type="number" step="0.01" id="saleInlineTopUpAmount" class="form-control form-control-sm" value="@Model.Shortfall.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" />
+                            </div>
+                            <div class="col-sm-3 d-grid">
+                                <button type="button" class="btn btn-teal btn-sm no-loading" id="saleSubmitInlineTopUpBtn">
+                                    <i class="bi bi-plus-circle me-1"></i> Add Funds
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="saleSufficientBox" class="alert alert-success rounded-3 small mb-3 @(Model.HasSufficientFunds ? "" : "d-none")">
+                        <i class="bi bi-check-circle-fill me-1"></i>
+                        Sufficient wallet funds available. Confirming your order will debit <strong>EGP @Model.TotalAmount.ToString("N2")</strong> from your wallet.
+                    </div>
+
+                    <div class="mb-4">
                         <label asp-for="Notes" class="form-label small fw-bold text-muted"></label>
                         <textarea asp-for="Notes" class="form-control" rows="2" placeholder="e.g. Please call before arrival, leave with security guard..."></textarea>
                     </div>
-                </div>
 
-                <div class="d-grid mb-4">
-                    <button type="submit" class="btn btn-accent py-3 fs-5 shadow-sm" data-loading-text="Processing simulated order...">
-                        <i class="bi bi-shield-lock-fill me-1"></i> Place Simulated Order (EGP @Model.TotalAmount.ToString("N0"))
-                    </button>
-                    <div class="text-center text-muted small mt-2">
-                        <i class="bi bi-info-circle me-1"></i> Simulated checkout mode. No real money will be charged.
+                    <div class="d-grid">
+                        <button type="submit"
+                                id="salePayWithWalletBtn"
+                                class="btn btn-accent py-3 fs-5 shadow-sm"
+                                data-loading-text="Processing wallet payment..."
+                                @(!Model.HasSufficientFunds || Model.SavedAddresses == null || !Model.SavedAddresses.Any() ? "disabled" : "")>
+                            <i class="bi bi-wallet2 me-1"></i> Pay with Wallet
+                        </button>
+                        <div class="text-center text-muted small mt-2">
+                            <i class="bi bi-info-circle me-1"></i> Total due: EGP @Model.TotalAmount.ToString("N2"). Funds are held until you confirm delivery. Full refund to your wallet if cancelled before completion.
+                        </div>
                     </div>
-                </div>
-            </form>
+                </form>
+            </div>
         </div>
 
         <div class="col-12 col-lg-5">
@@ -136,24 +237,27 @@
                     </div>
                 </div>
 
-                <!-- Price Breakdown (Buyer NEVER sees commission!) -->
                 <div class="d-flex flex-column gap-2 mb-3 small">
                     <div class="d-flex justify-content-between text-muted">
                         <span>Item Price</span>
-                        <span class="text-dark fw-semibold">EGP @Model.ItemPrice.ToString("N0")</span>
+                        <span class="text-dark fw-semibold">EGP @Model.ItemPrice.ToString("N2")</span>
                     </div>
                     <div class="d-flex justify-content-between text-muted">
                         <span>Courier Shipping Fee</span>
-                        <span class="text-dark fw-semibold">EGP @Model.ShippingFee.ToString("N0")</span>
+                        <span class="text-dark fw-semibold">EGP @Model.ShippingFee.ToString("N2")</span>
                     </div>
                     <div class="d-flex justify-content-between text-muted">
-                        <span>Simulated Buyer Protection</span>
-                        <span class="text-success fw-semibold">FREE</span>
+                        <span>Your Wallet Balance</span>
+                        <span id="saleSummaryBalanceDisplay" class="fw-semibold @(Model.HasSufficientFunds ? "text-success" : "text-danger")">EGP @Model.WalletBalance.ToString("N2")</span>
+                    </div>
+                    <div id="saleSummaryShortfallRow" class="d-flex justify-content-between text-danger @(Model.HasSufficientFunds ? "d-none" : "")">
+                        <span>Shortfall</span>
+                        <span class="fw-bold" id="saleSummaryShortfallAmount">EGP @Model.Shortfall.ToString("N2")</span>
                     </div>
                     <hr class="my-2">
                     <div class="d-flex justify-content-between fs-5 fw-extrabold text-dark">
                         <span>Total Due</span>
-                        <span class="text-teal" style="color: var(--primary-teal);">EGP @Model.TotalAmount.ToString("N0")</span>
+                        <span class="text-teal" style="color: var(--primary-teal);">EGP @Model.TotalAmount.ToString("N2")</span>
                     </div>
                 </div>
 

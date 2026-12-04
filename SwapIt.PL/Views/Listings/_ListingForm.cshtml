@@ -160,14 +160,99 @@
                 <span asp-validation-for="WantedDescription" class="text-danger small mt-1 d-block"></span>
             </div>
 
-            <div class="mb-0">
-                <label asp-for="CashTopUp" class="form-label small fw-bold text-muted"></label>
-                <div class="input-group" style="max-width: 300px;">
-                    <span class="input-group-text fw-bold">EGP</span>
-                    <input asp-for="CashTopUp" class="form-control form-control-sm" type="number" step="1" placeholder="0" />
+            @{
+                var initDir = Model.PriceDifferenceDirection;
+                var initAmount = Model.CashTopUp ?? 0m;
+                var showAmountInput = initDir == SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerPays ||
+                                      initDir == SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerReceives;
+                var initPreviewText = initDir switch
+                {
+                    SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerPays when initAmount > 0m =>
+                        $"Preview: You (listing owner) will pay EGP {initAmount:N2} to the proposer at swap confirmation, and it will be credited to the proposer when the swap completes.",
+                    SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerPays =>
+                        "Preview: Enter a positive amount (greater than EGP 0) that you (listing owner) will pay to the proposer.",
+                    SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerReceives when initAmount > 0m =>
+                        $"Preview: The proposer will pay EGP {initAmount:N2} to you (listing owner) at swap confirmation, and it will be credited to your wallet when the swap completes.",
+                    SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerReceives =>
+                        "Preview: Enter a positive amount (greater than EGP 0) that you (listing owner) want to receive from the proposer.",
+                    _ => "Preview: Even swap — neither party pays a price difference (EGP 0.00). Each party still pays the swap fee separately."
+                };
+            }
+            <div class="mb-0" id="swapPriceDifferenceSection">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <label asp-for="PriceDifferenceDirection" class="form-label small fw-bold text-muted mb-0">Swap Price Difference</label>
+                    <button type="button"
+                            id="priceDifferenceHelpBtn"
+                            class="btn btn-link btn-sm p-0 text-teal align-baseline no-loading"
+                            data-bs-toggle="popover"
+                            data-bs-trigger="hover focus click"
+                            data-bs-placement="top"
+                            data-bs-title="How Swap Price Difference Works"
+                            data-bs-content="Use this to balance two items with different values. Choose 'No price difference' for an even trade, 'I will pay the difference' if you offer extra wallet funds to the proposer, or 'I want to receive the difference' if the proposer pays you. Both parties still pay the platform swap fee separately."
+                            title="How swap price difference works"
+                            aria-label="Help: How swap price difference works">
+                        <i class="bi bi-question-circle-fill fs-6"></i>
+                    </button>
                 </div>
-                <div class="form-text text-muted" style="font-size: 0.775rem;">
-                    Positive value: You offer to add cash. Negative value: You expect buyer to add cash. Zero: Even swap.
+
+                <div class="row g-2 mb-3">
+                    <div class="col-12 col-md-4">
+                        <input class="btn-check price-diff-radio"
+                               type="radio"
+                               asp-for="PriceDifferenceDirection"
+                               value="None"
+                               id="priceDiffNone" />
+                        <label class="card h-100 p-2 px-3 rounded-3 border price-diff-option-card w-100" for="priceDiffNone" style="cursor: pointer;">
+                            <span class="fw-semibold small text-dark d-block">No price difference</span>
+                            <span class="text-muted" style="font-size: 0.72rem;">Even 1-to-1 swap</span>
+                        </label>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <input class="btn-check price-diff-radio"
+                               type="radio"
+                               asp-for="PriceDifferenceDirection"
+                               value="OwnerPays"
+                               id="priceDiffOwnerPays" />
+                        <label class="card h-100 p-2 px-3 rounded-3 border price-diff-option-card w-100" for="priceDiffOwnerPays" style="cursor: pointer;">
+                            <span class="fw-semibold small text-dark d-block">I will pay the difference</span>
+                            <span class="text-muted" style="font-size: 0.72rem;">Owner pays proposer</span>
+                        </label>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <input class="btn-check price-diff-radio"
+                               type="radio"
+                               asp-for="PriceDifferenceDirection"
+                               value="OwnerReceives"
+                               id="priceDiffOwnerReceives" />
+                        <label class="card h-100 p-2 px-3 rounded-3 border price-diff-option-card w-100" for="priceDiffOwnerReceives" style="cursor: pointer;">
+                            <span class="fw-semibold small text-dark d-block">I want to receive the difference</span>
+                            <span class="text-muted" style="font-size: 0.72rem;">Proposer pays owner</span>
+                        </label>
+                    </div>
+                </div>
+                <span asp-validation-for="PriceDifferenceDirection" class="text-danger small mb-2 d-block"></span>
+
+                <div id="priceDiffAmountGroup" class="mb-3" style="@(showAmountInput ? "" : "display: none;")">
+                    <label asp-for="CashTopUp" class="form-label small fw-bold text-muted"></label>
+                    <div class="input-group" style="max-width: 300px;">
+                        <span class="input-group-text fw-bold">EGP</span>
+                        <input asp-for="CashTopUp"
+                               id="cashTopUpAmountInput"
+                               class="form-control form-control-sm"
+                               type="number"
+                               step="0.01"
+                               min="0.01"
+                               placeholder="e.g. 500" />
+                    </div>
+                    <span asp-validation-for="CashTopUp" class="text-danger small mt-1 d-block"></span>
+                    <div class="form-text text-muted" style="font-size: 0.775rem;">
+                        Enter a positive amount in EGP. Each party's platform swap fee remains separate.
+                    </div>
+                </div>
+
+                <div id="priceDifferencePreview" class="alert alert-light border small mb-0 text-dark">
+                    <i class="bi bi-arrow-left-right text-teal me-1" style="color: var(--primary-teal);"></i>
+                    <span id="priceDifferencePreviewText">@initPreviewText</span>
                 </div>
             </div>
         </div>

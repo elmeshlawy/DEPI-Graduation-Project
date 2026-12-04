@@ -33,6 +33,8 @@ namespace SwapIt.DAL.Data
         public DbSet<Report> Reports => Set<Report>();
         public DbSet<Review> Reviews => Set<Review>();
         public DbSet<SwapProposal> SwapProposals => Set<SwapProposal>();
+        public DbSet<Wallet> Wallets => Set<Wallet>();
+        public DbSet<WalletTransaction> WalletTransactions => Set<WalletTransaction>();
 
         /// <summary>
         /// Configures model conventions across all entities.
@@ -53,9 +55,13 @@ namespace SwapIt.DAL.Data
             configurationBuilder.Properties<PartyRole>().HaveConversion<string>();
             configurationBuilder.Properties<PaymentMethod>().HaveConversion<string>();
             configurationBuilder.Properties<PaymentStatus>().HaveConversion<string>();
+            configurationBuilder.Properties<PriceDifferenceDirection>().HaveConversion<string>();
+            configurationBuilder.Properties<PriceDifferenceDirection?>().HaveConversion<string>();
             configurationBuilder.Properties<ProposalStatus>().HaveConversion<string>();
             configurationBuilder.Properties<ReportStatus>().HaveConversion<string>();
             configurationBuilder.Properties<ReportTargetType>().HaveConversion<string>();
+            configurationBuilder.Properties<WalletTransactionType>().HaveConversion<string>();
+            configurationBuilder.Properties<WalletTransactionStatus>().HaveConversion<string>();
 
             // Decimal precision (18,2) for all decimal/money fields: prevents truncation of monetary values
             configurationBuilder.Properties<decimal>().HavePrecision(18, 2);

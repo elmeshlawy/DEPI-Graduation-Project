@@ -1,5 +1,6 @@
 using SwapIt.BLL.Rules;
 using SwapIt.DAL.Models;
+using SwapIt.DAL.Models.Enums;
 using System;
 using Xunit;
 
@@ -61,6 +62,20 @@ namespace SwapIt.Tests.Rules
             Assert.Equal(0m, result.Proposer.AmountToReceive);
             Assert.Equal(50.00m, result.Owner.AmountToPay); // 50 fee
             Assert.Equal(75.00m, result.Owner.AmountToReceive); // 75 top-up
+        }
+
+        [Fact]
+        public void CalculateSwap_OwnerPays_AddsToOwnerAndPaysToProposer_KeepsSwapFeeSeparate()
+        {
+            var result = _calculator.CalculateSwap(cashTopUp: 500.00m, PriceDifferenceDirection.OwnerPays, _settings);
+
+            Assert.Equal(500.00m, result.CashTopUp);
+            Assert.Equal(50.00m, result.Owner.PlatformFee);
+            Assert.Equal(550.00m, result.Owner.AmountToPay); // 50 fee + 500 difference
+            Assert.Equal(0m, result.Owner.AmountToReceive);
+            Assert.Equal(50.00m, result.Proposer.PlatformFee);
+            Assert.Equal(50.00m, result.Proposer.AmountToPay); // 50 fee only
+            Assert.Equal(500.00m, result.Proposer.AmountToReceive); // 500 difference
         }
 
         [Fact]

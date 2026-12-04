@@ -15,6 +15,7 @@ namespace SwapIt.BLL.Services.Interfaces
         Task<Result> CancelOrderAsync(Guid adminId, Guid orderId, string? reason, CancellationToken ct = default);
         Task<Result> UpdatePaymentStatusAsync(Guid adminId, Guid orderId, PaymentStatus newStatus, string? note = null, CancellationToken ct = default);
         Task<Result> UpdateCourierInfoAsync(Guid adminId, Guid orderId, string courierName, string trackingNumber, CancellationToken ct = default);
+        Task<Result> DispatchOrderAsync(Guid adminId, Guid orderId, string courierName, string trackingNumber, string? note = null, CancellationToken ct = default);
         Task<Result> AddInternalNoteAsync(Guid adminId, Guid orderId, string text, CancellationToken ct = default);
         Task<Result<ExportCsvResultDto>> ExportOrdersCsvAsync(Guid adminId, AdminOrderFilterDto filter, CancellationToken ct = default);
     }

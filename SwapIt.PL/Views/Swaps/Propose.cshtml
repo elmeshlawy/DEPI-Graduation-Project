@@ -63,12 +63,17 @@
                                 </p>
                             </div>
                             <div class="col-md-6">
-                                <div class="small fw-semibold text-muted mb-1"><i class="bi bi-cash-stack me-1 text-orange"></i>Requested Cash Top-Up:</div>
+                                <div class="small fw-semibold text-muted mb-1"><i class="bi bi-cash-stack me-1 text-orange"></i>Owner's Price Difference Preference:</div>
                                 <p class="small mb-0">
-                                    @if (Model.TargetCashTopUpRequested > 0)
+                                    @if (Model.TargetPriceDifferenceDirection == SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerPays && Model.TargetCashTopUpRequested > 0)
+                                    {
+                                        <span class="fw-bold text-success">+@Model.TargetCashTopUpRequested.ToString("N0") EGP</span>
+                                        <span class="text-muted">(Owner offers to pay you this price difference)</span>
+                                    }
+                                    else if (Model.TargetPriceDifferenceDirection == SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerReceives && Model.TargetCashTopUpRequested > 0)
                                     {
                                         <span class="fw-bold text-orange">+@Model.TargetCashTopUpRequested.ToString("N0") EGP</span>
-                                        <span class="text-muted">(Owner prefers this extra cash balance)</span>
+                                        <span class="text-muted">(Owner requested this price difference from you)</span>
                                     }
                                     else
                                     {
@@ -90,64 +95,93 @@
                 <input type="hidden" asp-for="TargetOwnerRating" />
                 <input type="hidden" asp-for="TargetGovernorate" />
                 <input type="hidden" asp-for="TargetWantedDescription" />
+                <input type="hidden" asp-for="TargetPriceDifferenceDirection" />
                 <input type="hidden" asp-for="TargetCashTopUpRequested" />
 
                 <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
                     <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
                         <div>
                             <span class="badge bg-teal text-white rounded-circle me-2 px-2 py-1">1</span>
-                            <span class="fw-bold text-dark fs-6">Choose Your Item to Offer</span>
+                            <span class="fw-bold text-dark fs-6">Choose an item to offer</span>
                         </div>
                         <a asp-controller="Listings" asp-action="Create" class="btn btn-sm btn-outline-teal">
-                            <i class="bi bi-plus-lg me-1"></i>List a New Item
+                            <i class="bi bi-plus-lg me-1"></i>Create Listing
                         </a>
                     </div>
                     <div class="card-body p-3 p-md-4">
                         <span asp-validation-for="SelectedOfferedListingId" class="text-danger small d-block mb-3"></span>
 
-                        @if (Model.MyActiveListings == null || !Model.MyActiveListings.Any())
+                        @{
+                            var eligibleListings = (Model.MyActiveListings ?? new List<SwapIt.PL.ViewModels.SelectableSwapListingViewModel>())
+                                .Where(x => x.IsEligible)
+                                .ToList();
+                            var ineligibleCount = (Model.MyActiveListings?.Count ?? 0) - eligibleListings.Count;
+                        }
+
+                        @if (!eligibleListings.Any())
                         {
                             <div class="text-center py-4">
                                 <div class="display-6 text-muted mb-3"><i class="bi bi-box-seam"></i></div>
-                                <h3 class="h5 fw-bold text-dark">No Active Items Available</h3>
-                                <p class="text-muted small mx-auto" style="max-width: 420px;">
-                                    You don't have any active listings eligible to propose for this swap. List an item in your closet to start swapping!
-                                </p>
-                                <a asp-controller="Listings" asp-action="Create" class="btn btn-accent px-4 shadow-xs">
-                                    <i class="bi bi-plus-circle me-1"></i> List an Item Now
-                                </a>
+                                <h3 class="h5 fw-bold text-dark">No Eligible Items Available to Offer</h3>
+                                @if (Model.MyActiveListings != null && Model.MyActiveListings.Any())
+                                {
+                                    <p class="text-muted small mx-auto" style="max-width: 500px;">
+                                        You have @Model.MyActiveListings.Count active listing(s), but none are eligible for this swap
+                                        @if (!Model.TargetAcceptAnyCategory && Model.TargetAcceptedCategoryNames.Any())
+                                        {
+                                            <span>(the owner only accepts: <strong>@string.Join(", ", Model.TargetAcceptedCategoryNames)</strong>, and offered items must be listed for Swap or Both).</span>
+                                        }
+                                        else
+                                        {
+                                            <span>(offered items must be active, available, and listed for Swap or Both).</span>
+                                        }
+                                    </p>
+                                }
+                                else
+                                {
+                                    <p class="text-muted small mx-auto" style="max-width: 460px;">
+                                        You don't have any active swap-eligible listings in your inventory yet. Update an existing item in My Listings or create a new listing set to Swap or Both.
+                                    </p>
+                                }
+                                <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
+                                    <a asp-controller="Listings" asp-action="MyListings" class="btn btn-outline-primary px-4">
+                                        <i class="bi bi-tag me-1"></i> My Listings
+                                    </a>
+                                    <a asp-controller="Listings" asp-action="Create" class="btn btn-accent px-4 shadow-xs">
+                                        <i class="bi bi-plus-circle me-1"></i> Create Listing
+                                    </a>
+                                </div>
                             </div>
                         }
                         else
                         {
                             <div class="row row-cols-1 row-cols-md-2 g-3" id="selectableListingsContainer">
-                                @foreach (var item in Model.MyActiveListings)
+                                @foreach (var item in eligibleListings)
                                 {
                                     var isSelected = Model.SelectedOfferedListingId == item.Listing.Id;
-                                    var cardClass = item.IsEligible ? "selectable-card" : "opacity-50 bg-light";
                                     var borderClass = isSelected ? "border-teal shadow-xs bg-teal-subtle" : "border";
+                                    var cover = item.Listing.ListingImages?.FirstOrDefault(i => i.IsCover)?.ImagePath
+                                                ?? item.Listing.ListingImages?.FirstOrDefault()?.ImagePath
+                                                ?? "/images/placeholder.svg";
 
                                     <div class="col">
-                                        <label class="card h-100 rounded-3 p-3 @cardClass @borderClass cursor-pointer position-relative transition-all d-block" 
-                                               style="cursor: @(item.IsEligible ? "pointer" : "not-allowed");">
+                                        <label class="card h-100 rounded-3 p-3 selectable-card @borderClass cursor-pointer position-relative transition-all d-block"
+                                               style="cursor: pointer;">
                                             <div class="d-flex gap-3">
                                                 <div class="form-check mt-1">
-                                                    <input type="radio" 
-                                                           name="SelectedOfferedListingId" 
-                                                           value="@item.Listing.Id" 
-                                                           class="form-check-input item-radio" 
-                                                           @(isSelected ? "checked" : "") 
-                                                           @(item.IsEligible ? "" : "disabled") />
+                                                    <input type="radio"
+                                                           name="SelectedOfferedListingId"
+                                                           value="@item.Listing.Id"
+                                                           class="form-check-input item-radio"
+                                                           data-item-title="@item.Listing.Title"
+                                                           data-item-condition="@item.Listing.Condition"
+                                                           data-item-image="@cover"
+                                                           @(isSelected ? "checked" : "") />
                                                 </div>
                                                 <div class="flex-shrink-0">
-                                                    @{
-                                                        var cover = item.Listing.ListingImages?.FirstOrDefault(i => i.IsCover)?.ImagePath 
-                                                                    ?? item.Listing.ListingImages?.FirstOrDefault()?.ImagePath 
-                                                                    ?? "~/images/placeholder.svg";
-                                                    }
-                                                    <img src="@Url.Content(cover)" 
-                                                         alt="@item.Listing.Title" 
-                                                         class="rounded-2 object-fit-cover border" 
+                                                    <img src="@Url.Content(cover)"
+                                                         alt="@item.Listing.Title"
+                                                         class="rounded-2 object-fit-cover border"
                                                          style="width: 72px; height: 72px;" />
                                                 </div>
                                                 <div class="flex-grow-1 min-w-0">
@@ -161,18 +195,20 @@
                                                             <span class="text-muted small">Valued: @item.Listing.Price.Value.ToString("N0") EGP</span>
                                                         }
                                                     </div>
-                                                    @if (!item.IsEligible)
-                                                    {
-                                                        <div class="text-danger small mt-1">
-                                                            <i class="bi bi-exclamation-circle me-1"></i>@(item.IneligibleReason ?? "Not eligible for this swap")
-                                                        </div>
-                                                    }
                                                 </div>
                                             </div>
                                         </label>
                                     </div>
                                 }
                             </div>
+
+                            @if (ineligibleCount > 0)
+                            {
+                                <div class="text-muted small mt-3">
+                                    <i class="bi bi-info-circle me-1"></i>
+                                    @ineligibleCount other active listing(s) in your <a asp-controller="Listings" asp-action="MyListings" class="text-teal">My Listings</a> are hidden because they are Sale-only, reserved, or outside the owner's accepted categories.
+                                </div>
+                            }
                         }
                     </div>
                 </div>
@@ -180,19 +216,46 @@
                 <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
                     <div class="card-header bg-white py-3 border-bottom">
                         <span class="badge bg-teal text-white rounded-circle me-2 px-2 py-1">2</span>
-                        <span class="fw-bold text-dark fs-6">Offer Details & Optional Top-Up</span>
+                        <span class="fw-bold text-dark fs-6">Offer Details &amp; Price Difference</span>
                     </div>
                     <div class="card-body p-3 p-md-4">
                         <div class="row g-3">
-                            <div class="col-md-6">
+                            <div class="col-12">
+                                <label class="form-label fw-semibold text-dark">Who pays the price difference?</label>
+                                <div class="row g-2">
+                                    <div class="col-12 col-md-4">
+                                        <input class="btn-check propose-diff-radio" type="radio" asp-for="PriceDifferenceDirection" value="None" id="proposeDiffNone" />
+                                        <label class="card h-100 p-2 px-3 rounded-3 border w-100" for="proposeDiffNone" style="cursor: pointer;">
+                                            <span class="fw-semibold small text-dark d-block">No price difference</span>
+                                            <span class="text-muted" style="font-size: 0.72rem;">Even 1-to-1 swap</span>
+                                        </label>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <input class="btn-check propose-diff-radio" type="radio" asp-for="PriceDifferenceDirection" value="OwnerReceives" id="proposeDiffProposerPays" />
+                                        <label class="card h-100 p-2 px-3 rounded-3 border w-100" for="proposeDiffProposerPays" style="cursor: pointer;">
+                                            <span class="fw-semibold small text-dark d-block">I will pay the difference</span>
+                                            <span class="text-muted" style="font-size: 0.72rem;">You pay @Model.TargetOwnerName</span>
+                                        </label>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <input class="btn-check propose-diff-radio" type="radio" asp-for="PriceDifferenceDirection" value="OwnerPays" id="proposeDiffOwnerPays" />
+                                        <label class="card h-100 p-2 px-3 rounded-3 border w-100" for="proposeDiffOwnerPays" style="cursor: pointer;">
+                                            <span class="fw-semibold small text-dark d-block">@Model.TargetOwnerName pays the difference</span>
+                                            <span class="text-muted" style="font-size: 0.72rem;">You receive from owner</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6" id="proposeCashTopUpGroup" style="@(Model.PriceDifferenceDirection == SwapIt.DAL.Models.Enums.PriceDifferenceDirection.None ? "display: none;" : "")">
                                 <label asp-for="CashTopUpOffered" class="form-label fw-semibold text-dark"></label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light text-muted">EGP</span>
-                                    <input asp-for="CashTopUpOffered" type="number" min="0" step="10" class="form-control" placeholder="0" />
+                                    <input asp-for="CashTopUpOffered" type="number" step="0.01" class="form-control" placeholder="e.g. 500" id="cashTopUpInput" />
                                 </div>
                                 <span asp-validation-for="CashTopUpOffered" class="text-danger small"></span>
                                 <div class="form-text small">
-                                    Offer extra cash if you feel your item is worth less than the owner's item to sweeten the deal.
+                                    Positive price difference amount settled through wallets (separate from each party's swap fee).
                                 </div>
                             </div>
 
@@ -209,11 +272,60 @@
                     </div>
                 </div>
 
+                <div class="card border-0 shadow-sm rounded-3 mb-4 bg-light" id="swapReviewSummary">
+                    <div class="card-header bg-white py-3 border-bottom">
+                        <span class="badge bg-teal text-white rounded-circle me-2 px-2 py-1">3</span>
+                        <span class="fw-bold text-dark fs-6">Review Exchange</span>
+                    </div>
+                    <div class="card-body p-3 p-md-4">
+                        <div class="row g-3 align-items-center">
+                            <div class="col-md-5">
+                                <div class="small text-muted fw-semibold mb-1">You Offer</div>
+                                <div class="d-flex align-items-center gap-2 p-2 bg-white rounded-2 border">
+                                    <img id="reviewOfferedImage" src="@Url.Content("~/images/placeholder.svg")" alt="Selected item" class="rounded-2 object-fit-cover border" style="width: 48px; height: 48px;" />
+                                    <div class="min-w-0">
+                                        <div id="reviewOfferedTitle" class="fw-bold text-dark small text-truncate">Select an item above</div>
+                                        <div id="reviewOfferedCondition" class="text-muted" style="font-size: 0.75rem;">Waiting for selection</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-2 text-center text-teal fs-4">
+                                <i class="bi bi-arrow-left-right"></i>
+                            </div>
+                            <div class="col-md-5">
+                                <div class="small text-muted fw-semibold mb-1">You Request</div>
+                                <div class="d-flex align-items-center gap-2 p-2 bg-white rounded-2 border">
+                                    <img src="@(string.IsNullOrEmpty(Model.TargetListingImagePath) ? Url.Content("~/images/placeholder.svg") : Model.TargetListingImagePath)" alt="@Model.TargetListingTitle" class="rounded-2 object-fit-cover border" style="width: 48px; height: 48px;" />
+                                    <div class="min-w-0">
+                                        <div class="fw-bold text-dark small text-truncate">@Model.TargetListingTitle</div>
+                                        <div class="text-muted" style="font-size: 0.75rem;">@Model.TargetCondition &bull; @Model.TargetOwnerName</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        @{
+                            var proposeAmt = Model.CashTopUpOffered ?? 0m;
+                            var proposePreview = Model.PriceDifferenceDirection switch
+                            {
+                                SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerPays when proposeAmt > 0 =>
+                                    $"{Model.TargetOwnerName} pays you EGP {proposeAmt:N2}",
+                                SwapIt.DAL.Models.Enums.PriceDifferenceDirection.OwnerReceives when proposeAmt > 0 =>
+                                    $"You pay {Model.TargetOwnerName} EGP {proposeAmt:N2}",
+                                _ => "EGP 0.00 (No price difference)"
+                            };
+                        }
+                        <div class="mt-3 small text-muted">
+                            Price difference: <strong class="text-dark" id="reviewCashTopUp" data-owner-name="@Model.TargetOwnerName">@proposePreview</strong>
+                            &bull; Submitting a proposal keeps both items active until accepted.
+                        </div>
+                    </div>
+                </div>
+
                 <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3 pt-2">
                     <a asp-controller="Listings" asp-action="Details" asp-route-id="@Model.TargetListingId" class="btn btn-outline-secondary px-4">
                         <i class="bi bi-arrow-left me-1"></i> Cancel
                     </a>
-                    <button type="submit" class="btn btn-accent btn-lg px-5 shadow-xs w-100 w-sm-auto" id="submitProposalBtn" @(Model.MyActiveListings == null || !Model.MyActiveListings.Any(x => x.IsEligible) ? "disabled" : "")>
+                    <button type="submit" class="btn btn-accent btn-lg px-5 shadow-xs w-100 w-sm-auto" id="submitProposalBtn" @(!eligibleListings.Any() ? "disabled" : "")>
                         <i class="bi bi-arrow-left-right me-2"></i> Send Swap Proposal
                     </button>
                 </div>

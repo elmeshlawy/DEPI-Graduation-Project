@@ -102,8 +102,11 @@ namespace SwapIt.PL.ViewModels
         [Display(Name = "What are you looking to swap for?")]
         public string? WantedDescription { get; set; }
 
-        [Display(Name = "Cash Top-Up (EGP)")]
-        public decimal CashTopUp { get; set; } = 0;
+        [Display(Name = "Swap Price Difference")]
+        public PriceDifferenceDirection PriceDifferenceDirection { get; set; } = PriceDifferenceDirection.None;
+
+        [Display(Name = "Price Difference Amount (EGP)")]
+        public decimal? CashTopUp { get; set; } = 0;
 
         public List<Guid> ExistingImageIds { get; set; } = new();
 

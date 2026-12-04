@@ -48,7 +48,8 @@ namespace SwapIt.PL.Controllers
                 MaxPrice = filter.MaxPrice,
                 SortBy = filter.SortBy ?? "newest",
                 Page = Math.Max(1, filter.Page),
-                PageSize = filter.PageSize <= 0 ? 12 : filter.PageSize
+                PageSize = filter.PageSize <= 0 ? 12 : filter.PageSize,
+                ExcludeOwnerId = CurrentUserId != Guid.Empty ? CurrentUserId : null
             };
 
             var browseRes = await _listingService.BrowseAsync(filterDto, filterDto.Page, ct);
@@ -58,6 +59,17 @@ namespace SwapIt.PL.Controllers
                 .ToList();
 
             var totalItems = browseRes.Data?.TotalCount ?? 0;
+            var totalPages = browseRes.Data?.TotalPages ?? 1;
+
+            var routeValues = new Dictionary<string, string>();
+            if (!string.IsNullOrWhiteSpace(filter.Query)) routeValues["query"] = filter.Query;
+            if (filter.ListingType.HasValue) routeValues["listingType"] = filter.ListingType.Value.ToString();
+            if (filter.CategoryId.HasValue) routeValues["categoryId"] = filter.CategoryId.Value.ToString();
+            if (!string.IsNullOrWhiteSpace(filter.Governorate)) routeValues["governorate"] = filter.Governorate;
+            if (filter.Condition.HasValue) routeValues["condition"] = filter.Condition.Value.ToString();
+            if (filter.MinPrice.HasValue) routeValues["minPrice"] = filter.MinPrice.Value.ToString();
+            if (filter.MaxPrice.HasValue) routeValues["maxPrice"] = filter.MaxPrice.Value.ToString();
+            if (!string.IsNullOrWhiteSpace(filter.SortBy)) routeValues["sortBy"] = filter.SortBy;
 
             var model = new ListingsIndexViewModel
             {
@@ -70,7 +82,11 @@ namespace SwapIt.PL.Controllers
                 {
                     Page = filterDto.Page,
                     PageSize = filterDto.PageSize,
-                    TotalItems = totalItems
+                    TotalItems = totalItems,
+                    TotalPages = totalPages,
+                    Controller = "Listings",
+                    Action = nameof(Index),
+                    RouteValues = routeValues
                 }
             };
 
@@ -133,6 +149,8 @@ namespace SwapIt.PL.Controllers
                 ModelState.AddModelError(nameof(model.NewImages), "Please add at least one photo of your item before publishing.");
             }
 
+            ValidatePriceDifferenceSelection(model);
+
             if (!ModelState.IsValid)
             {
                 await PopulateFormOptionsAsync(model, ct);
@@ -140,6 +158,7 @@ namespace SwapIt.PL.Controllers
             }
 
             var fileDtos = model.NewImages.ToDtoList();
+            var (direction, amount) = NormalizePriceDifference(model);
 
             var createDto = new CreateListingDto
             {
@@ -153,7 +172,8 @@ namespace SwapIt.PL.Controllers
                 AcceptAnyCategory = model.AcceptAnyCategory,
                 AcceptedCategoryIds = model.AcceptAnyCategory ? new List<Guid>() : (model.AcceptedCategoryIds ?? new List<Guid>()),
                 WantedDescription = model.ListingType == ListingType.Sale ? null : model.WantedDescription?.Trim(),
-                CashTopUp = model.ListingType == ListingType.Sale ? 0m : model.CashTopUp,
+                PriceDifferenceDirection = direction,
+                CashTopUp = amount,
                 Images = fileDtos
             };
 
@@ -208,7 +228,8 @@ namespace SwapIt.PL.Controllers
                 AcceptAnyCategory = res.Data.AcceptAnyCategory,
                 AcceptedCategoryIds = res.Data.AcceptedCategories.Select(c => c.CategoryId).ToList(),
                 WantedDescription = res.Data.WantedDescription,
-                CashTopUp = res.Data.CashTopUp,
+                PriceDifferenceDirection = res.Data.PriceDifferenceDirection,
+                CashTopUp = res.Data.PriceDifferenceDirection == PriceDifferenceDirection.None ? 0m : res.Data.CashTopUp,
                 ExistingImages = res.Data.Images.Select(img => new ListingImageItemViewModel
                 {
                     Id = img.Id,
@@ -229,12 +250,15 @@ namespace SwapIt.PL.Controllers
         [RequestFormLimits(MultipartBodyLengthLimit = 35 * 1024 * 1024)]
         public async Task<IActionResult> Edit(Guid id, ListingFormViewModel model, CancellationToken ct)
         {
+            ValidatePriceDifferenceSelection(model);
+
             if (!ModelState.IsValid)
             {
                 return await RedisplayEditAsync(id, model, ct);
             }
 
             var fileDtos = model.NewImages.ToDtoList();
+            var (direction, amount) = NormalizePriceDifference(model);
 
             var updateDto = new UpdateListingDto
             {
@@ -248,7 +272,8 @@ namespace SwapIt.PL.Controllers
                 AcceptAnyCategory = model.AcceptAnyCategory,
                 AcceptedCategoryIds = model.AcceptAnyCategory ? new List<Guid>() : (model.AcceptedCategoryIds ?? new List<Guid>()),
                 WantedDescription = model.ListingType == ListingType.Sale ? null : model.WantedDescription?.Trim(),
-                CashTopUp = model.ListingType == ListingType.Sale ? 0m : model.CashTopUp,
+                PriceDifferenceDirection = direction,
+                CashTopUp = amount,
                 KeepImageIds = model.ExistingImageIds,
                 NewImages = fileDtos
             };
@@ -343,6 +368,36 @@ namespace SwapIt.PL.Controllers
                 .Select(c => c.ToEntity())
                 .ToList();
             model.AvailableGovernorates = EgyptianGovernorates;
+        }
+
+        private void ValidatePriceDifferenceSelection(ListingFormViewModel model)
+        {
+            if (model.ListingType == ListingType.Sale)
+            {
+                return;
+            }
+
+            if (model.CashTopUp.HasValue && model.CashTopUp.Value < 0m)
+            {
+                ModelState.AddModelError(nameof(model.CashTopUp), "Price difference cannot be negative.");
+            }
+            else if (model.PriceDifferenceDirection is PriceDifferenceDirection.OwnerPays or PriceDifferenceDirection.OwnerReceives)
+            {
+                if (!model.CashTopUp.HasValue || model.CashTopUp.Value <= 0m)
+                {
+                    ModelState.AddModelError(nameof(model.CashTopUp), "Please enter a positive price difference amount greater than EGP 0.");
+                }
+            }
+        }
+
+        private static (PriceDifferenceDirection Direction, decimal Amount) NormalizePriceDifference(ListingFormViewModel model)
+        {
+            if (model.ListingType == ListingType.Sale || model.PriceDifferenceDirection == PriceDifferenceDirection.None)
+            {
+                return (PriceDifferenceDirection.None, 0m);
+            }
+
+            return (model.PriceDifferenceDirection, Math.Round(model.CashTopUp ?? 0m, 2, MidpointRounding.AwayFromZero));
         }
     }
 }

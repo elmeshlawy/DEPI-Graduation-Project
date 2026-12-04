@@ -48,6 +48,7 @@ namespace SwapIt.BLL.DTOs.Listing
         public decimal? Price { get; set; }
         public bool AcceptAnyCategory { get; set; }
         public string? WantedDescription { get; set; }
+        public PriceDifferenceDirection PriceDifferenceDirection { get; set; } = PriceDifferenceDirection.None;
         public decimal CashTopUp { get; set; }
         public ListingStatus Status { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -85,6 +86,7 @@ namespace SwapIt.BLL.DTOs.Listing
         public string? SortBy { get; set; } = "newest";
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 12;
+        public Guid? ExcludeOwnerId { get; set; }
     }
 
     public class CreateListingDto
@@ -99,6 +101,7 @@ namespace SwapIt.BLL.DTOs.Listing
         public bool AcceptAnyCategory { get; set; } = true;
         public List<Guid> AcceptedCategoryIds { get; set; } = new();
         public string? WantedDescription { get; set; }
+        public PriceDifferenceDirection? PriceDifferenceDirection { get; set; }
         public decimal CashTopUp { get; set; } = 0;
         public List<FileUploadDto> Images { get; set; } = new();
     }
@@ -115,6 +118,7 @@ namespace SwapIt.BLL.DTOs.Listing
         public bool AcceptAnyCategory { get; set; } = true;
         public List<Guid> AcceptedCategoryIds { get; set; } = new();
         public string? WantedDescription { get; set; }
+        public PriceDifferenceDirection? PriceDifferenceDirection { get; set; }
         public decimal CashTopUp { get; set; } = 0;
 
         /// <summary>

@@ -19,8 +19,8 @@ namespace SwapIt.DAL.Models
         public OrderStatus Status { get; set; } = OrderStatus.Pending;
         /// <summary>Transaction mode: Sale (direct purchase) or Swap (barter trade) (BR-01, BR-09, BR-10).</summary>
         public OrderType Type { get; set; } = OrderType.Sale;
-        /// <summary>Payment settlement method (CashOnDelivery or OnlineSimulated).</summary>
-        public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.CashOnDelivery;
+        /// <summary>Payment settlement method (Wallet, CashOnDelivery, or OnlineSimulated).</summary>
+        public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.Wallet;
         /// <summary>Settlement status (Unpaid, Paid, Refunded).</summary>
         public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.Unpaid;
 
@@ -35,8 +35,13 @@ namespace SwapIt.DAL.Models
         public decimal? ShippingFee { get; set; }
         /// <summary>Snapshot of total monetary amount paid by buyer = ItemPrice + ShippingFee (BR-09).</summary>
         public decimal? TotalAmount { get; set; }
-        /// <summary>Snapshot of agreed cash top-up paid by proposer in a swap order (BR-01, BR-10).</summary>
+        /// <summary>Snapshot of agreed price difference magnitude in a swap order (BR-01, BR-10).</summary>
         public decimal? CashTopUp { get; set; }
+        /// <summary>
+        /// Direction of the swap price difference relative to the target listing owner.
+        /// Null on legacy orders preserves historical meaning (CashTopUp &gt; 0 means OwnerReceives).
+        /// </summary>
+        public PriceDifferenceDirection? PriceDifferenceDirection { get; set; }
 
         // Delivery Address Snapshot (direct order level) - captures address at purchase time (BR-17)
         /// <summary>Snapshot of recipient address label (e.g., "Home").</summary>

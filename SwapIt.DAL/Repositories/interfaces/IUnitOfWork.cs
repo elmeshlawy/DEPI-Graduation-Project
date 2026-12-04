@@ -25,6 +25,7 @@ namespace SwapIt.DAL.Repositories.Interfaces
         ISettingsRepository Settings { get; }
         ICategoryRepository Categories { get; }
         IGenericRepository<Report> Reports { get; }
+        IWalletRepository Wallets { get; }
 
         /// <summary>Resolves or instantiates a generic repository for the specified entity type.</summary>
         IGenericRepository<T> Repository<T>() where T : class;
@@ -42,5 +43,8 @@ namespace SwapIt.DAL.Repositories.Interfaces
         Task CommitAsync(CancellationToken cancellationToken = default);
         /// <summary>Rolls back all uncommitted changes within the active transaction in the event of an error.</summary>
         Task RollbackAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>Clears tracked entities in the underlying DbContext so concurrency retries can reload clean state.</summary>
+        void ClearChangeTracker() { }
     }
 }

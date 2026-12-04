@@ -197,44 +197,50 @@
                 <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
                     <div class="card-header bg-white py-3 border-bottom">
                         <h2 class="h6 fw-bold text-dark mb-0">
-                            <i class="bi bi-credit-card text-teal me-2"></i>Payment Method for Platform & Shipping Fees
+                            <i class="bi bi-wallet2 text-teal me-2"></i>Wallet Payment
                         </h2>
                     </div>
-                    <div class="card-body p-3 p-md-4">
-                        <div class="row g-3">
-                            <div class="col-sm-6">
-                                <label class="card h-100 rounded-3 p-3 border cursor-pointer @(Model.PaymentMethod == SwapIt.DAL.Models.Enums.PaymentMethod.CashOnDelivery ? "border-teal bg-teal-subtle" : "")" style="cursor: pointer;">
-                                    <div class="d-flex gap-2">
-                                        <input type="radio" 
-                                               name="PaymentMethod" 
-                                               value="@((int)SwapIt.DAL.Models.Enums.PaymentMethod.CashOnDelivery)" 
-                                               class="form-check-input mt-1" 
-                                               @(Model.PaymentMethod == SwapIt.DAL.Models.Enums.PaymentMethod.CashOnDelivery ? "checked" : "")
-                                               @(Model.MyConfirmed ? "disabled" : "") />
-                                        <div>
-                                            <div class="fw-bold text-dark small">Cash on Delivery / Swap</div>
-                                            <div class="text-muted small">Pay fees in cash to courier upon item exchange.</div>
-                                        </div>
-                                    </div>
-                                </label>
-                            </div>
-                            <div class="col-sm-6">
-                                <label class="card h-100 rounded-3 p-3 border cursor-pointer @(Model.PaymentMethod == SwapIt.DAL.Models.Enums.PaymentMethod.OnlineSimulated ? "border-teal bg-teal-subtle" : "")" style="cursor: pointer;">
-                                    <div class="d-flex gap-2">
-                                        <input type="radio" 
-                                               name="PaymentMethod" 
-                                               value="@((int)SwapIt.DAL.Models.Enums.PaymentMethod.OnlineSimulated)" 
-                                               class="form-check-input mt-1" 
-                                               @(Model.PaymentMethod == SwapIt.DAL.Models.Enums.PaymentMethod.OnlineSimulated ? "checked" : "")
-                                               @(Model.MyConfirmed ? "disabled" : "") />
-                                        <div>
-                                            <div class="fw-bold text-dark small">Simulated Online Card</div>
-                                            <div class="text-muted small">Simulate immediate card payment for demonstration.</div>
-                                        </div>
-                                    </div>
-                                </label>
-                            </div>
+                    <div class="card-body p-3 p-md-4 small">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Your Amount Due:</span>
+                            <span class="fw-bold text-dark">EGP @Model.TotalAmountToPay.ToString("N2")</span>
                         </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted">Available Wallet Balance:</span>
+                            <span class="fw-bold @(Model.HasSufficientFunds ? "text-success" : "text-danger")">EGP @Model.WalletBalance.ToString("N2")</span>
+                        </div>
+
+                        @if (!Model.MyConfirmed && !Model.HasSufficientFunds)
+                        {
+                            var returnConfirmUrl = Url.Action("Confirm", "SwapOrders", new { id = Model.OrderId });
+                            <div class="alert alert-warning rounded-3 mb-0 mt-2">
+                                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+                                    <div>
+                                        <div class="fw-bold text-dark">
+                                            <i class="bi bi-exclamation-triangle-fill me-1 text-warning-emphasis"></i>
+                                            Insufficient Wallet Funds
+                                        </div>
+                                        <div>
+                                            Shortfall: <strong class="text-danger">EGP @Model.Shortfall.ToString("N2")</strong>. Top up your wallet, then return here to confirm.
+                                        </div>
+                                    </div>
+                                    <a asp-controller="Wallet"
+                                       asp-action="TopUp"
+                                       asp-route-amount="@Model.Shortfall.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                       asp-route-returnUrl="@returnConfirmUrl"
+                                       class="btn btn-accent btn-sm text-nowrap">
+                                        <i class="bi bi-plus-circle me-1"></i> Top Up Wallet
+                                    </a>
+                                </div>
+                            </div>
+                        }
+                        else if (!Model.MyConfirmed)
+                        {
+                            <div class="alert alert-success rounded-3 mb-0 mt-2">
+                                <i class="bi bi-check-circle-fill me-1"></i>
+                                Confirming will debit <strong>EGP @Model.TotalAmountToPay.ToString("N2")</strong> from your wallet.
+                            </div>
+                        }
                     </div>
                 </div>
             </div>
@@ -246,44 +252,45 @@
                     </div>
                     <div class="card-body p-4">
                         <div class="d-flex justify-content-between mb-2 small">
-                            <span class="text-muted">Swap Platform Fee:</span>
-                            <span class="fw-semibold text-dark">@Model.SwapPlatformFee.ToString("N2") EGP</span>
-                        </div>
-                        <div class="d-flex justify-content-between mb-2 small">
-                            <span class="text-muted">Courier Exchange Shipping:</span>
-                            <span class="fw-semibold text-dark">@Model.ShippingFee.ToString("N2") EGP</span>
+                            <span class="text-muted">Swap Fee:</span>
+                            <span class="fw-semibold text-dark">EGP @Model.SwapPlatformFee.ToString("N2")</span>
                         </div>
 
                         @if (Model.CashTopUp > 0)
                         {
                             <div class="d-flex justify-content-between mb-2 small">
-                                <span class="text-orange fw-medium"><i class="bi bi-cash-stack me-1"></i>Agreed Cash to Partner:</span>
-                                <span class="fw-bold text-orange">+@Model.CashTopUp.ToString("N2") EGP</span>
+                                <span class="text-orange fw-medium"><i class="bi bi-cash-stack me-1"></i>Price difference:</span>
+                                <span class="fw-bold text-orange">+EGP @Model.CashTopUp.ToString("N2")</span>
                             </div>
                         }
                         else if (Model.CashTopUp < 0)
                         {
                             <div class="d-flex justify-content-between mb-2 small">
-                                <span class="text-success fw-medium"><i class="bi bi-cash-stack me-1"></i>Cash Credit from Partner:</span>
-                                <span class="fw-bold text-success">-@Math.Abs(Model.CashTopUp).ToString("N2") EGP</span>
+                                <span class="text-success fw-medium"><i class="bi bi-cash-stack me-1"></i>Price difference (credited at completion):</span>
+                                <span class="fw-bold text-success">+EGP @Math.Abs(Model.CashTopUp).ToString("N2")</span>
                             </div>
                         }
 
                         <hr class="my-3" />
 
-                        <div class="d-flex justify-content-between align-items-baseline mb-3">
+                        <div class="d-flex justify-content-between align-items-baseline mb-2">
                             <div>
-                                <span class="h6 fw-bold text-dark mb-0 d-block">Total to Pay</span>
-                                <span class="small text-muted">Fees @(Model.CashTopUp > 0 ? "+ top-up" : "")</span>
+                                <span class="h6 fw-bold text-dark mb-0 d-block">Amount Due</span>
+                                <span class="small text-muted">Swap fee @(Model.CashTopUp > 0 ? "+ Price difference" : "")</span>
                             </div>
-                            <span class="h4 fw-bold text-teal mb-0">@Model.TotalAmountToPay.ToString("N2") EGP</span>
+                            <span class="h4 fw-bold text-teal mb-0">EGP @Model.TotalAmountToPay.ToString("N2")</span>
+                        </div>
+
+                        <div class="d-flex justify-content-between small mb-3">
+                            <span class="text-muted">Available Wallet Balance:</span>
+                            <span class="fw-bold @(Model.HasSufficientFunds ? "text-success" : "text-danger")">EGP @Model.WalletBalance.ToString("N2")</span>
                         </div>
 
                         @if (Model.TotalAmountToReceive > 0)
                         {
                             <div class="p-2 px-3 rounded-2 bg-success-subtle border border-success-subtle mb-3 small">
-                                <i class="bi bi-piggy-bank text-success me-1"></i>
-                                Net cash you will receive from courier: <strong>@Model.TotalAmountToReceive.ToString("N2") EGP</strong>
+                                <i class="bi bi-wallet2 text-success me-1"></i>
+                                Price difference credited to your wallet when swap reaches Completed: <strong>EGP @Model.TotalAmountToReceive.ToString("N2")</strong>
                             </div>
                         }
 
@@ -292,7 +299,7 @@
                             <div class="alert alert-success d-flex align-items-center gap-2 mb-3">
                                 <i class="bi bi-check-circle-fill fs-5"></i>
                                 <div class="small">
-                                    You have confirmed this swap! Waiting for @Model.OtherUserName to finalize their confirmation.
+                                    You have paid and confirmed this swap! Waiting for @Model.OtherUserName to pay and confirm.
                                 </div>
                             </div>
                             <a asp-controller="SwapOrders" asp-action="Details" asp-route-id="@Model.OrderId" class="btn btn-outline-teal w-100">
@@ -301,11 +308,13 @@
                         }
                         else
                         {
-                            <button type="submit" class="btn btn-accent btn-lg w-100 shadow-xs mb-3">
-                                <i class="bi bi-check-circle-fill me-2"></i> Confirm & Agree to Swap
+                            <button type="submit"
+                                    class="btn btn-accent btn-lg w-100 shadow-xs mb-3"
+                                    @(!Model.HasSufficientFunds || Model.SavedAddresses == null || !Model.SavedAddresses.Any() ? "disabled" : "")>
+                                <i class="bi bi-wallet2 me-2"></i> Pay with Wallet &amp; Confirm
                             </button>
                             <p class="text-center text-muted small mb-0">
-                                By confirming, you agree to exchange items under SwapIt's Swap Protection policy.
+                                The swap moves to Confirmed once both participants have paid from their wallets and confirmed delivery details.
                             </p>
                         }
                     </div>

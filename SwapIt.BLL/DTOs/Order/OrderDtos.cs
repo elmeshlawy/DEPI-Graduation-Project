@@ -13,6 +13,9 @@ namespace SwapIt.BLL.DTOs.Order
         public decimal ItemPrice { get; set; }
         public decimal ShippingFee { get; set; }
         public decimal TotalAmount => ItemPrice + ShippingFee;
+        public decimal WalletBalance { get; set; }
+        public decimal Shortfall => Math.Max(0m, TotalAmount - WalletBalance);
+        public bool HasSufficientFunds => WalletBalance >= TotalAmount;
         public string SellerName { get; set; } = string.Empty;
         public string SellerGovernorate { get; set; } = string.Empty;
         public IReadOnlyList<AddressDto> SavedAddresses { get; set; } = new List<AddressDto>();
@@ -22,12 +25,7 @@ namespace SwapIt.BLL.DTOs.Order
     {
         public Guid ListingId { get; set; }
         public Guid DeliveryAddressId { get; set; }
-        public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.CashOnDelivery;
-
-        // Card simulation
-        public string? CardNumber { get; set; }
-        public string? CardExpiry { get; set; }
-        public string? CardCvv { get; set; }
+        public PaymentMethod? PaymentMethod { get; set; }
 
         public string? Notes { get; set; }
     }
@@ -98,6 +96,9 @@ namespace SwapIt.BLL.DTOs.Order
 
         public IReadOnlyList<OrderStatusHistoryDto> StatusHistories { get; set; } = new List<OrderStatusHistoryDto>();
 
+        public bool ReceiptConfirmed { get; set; }
+        public decimal WalletPaidAmount { get; set; }
+        public decimal WalletRefundedAmount { get; set; }
         public bool HasReviewed { get; set; }
     }
 
@@ -141,6 +142,12 @@ namespace SwapIt.BLL.DTOs.Order
         public string? TrackingNumber { get; set; }
         public DateTime? ShippedAt { get; set; }
         public DateTime? DeliveredAt { get; set; }
+
+        public string? ProblemNote { get; set; }
+        public string? CancelReason { get; set; }
+        public DateTime? CompletedAt { get; set; }
+        public bool BuyerReceiptConfirmed { get; set; }
+        public decimal WalletCreditedAmount { get; set; }
 
         public IReadOnlyList<OrderStatusHistoryDto> StatusHistories { get; set; } = new List<OrderStatusHistoryDto>();
     }

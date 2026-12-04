@@ -77,6 +77,8 @@ namespace SwapIt.PL.Areas.Admin.Extensions
                 Status = dto.Status,
                 PaymentMethod = dto.PaymentMethod,
                 PaymentStatus = dto.PaymentStatus,
+                IsWalletManagedPayment = dto.IsWalletManagedPayment,
+                PaymentLedgerSummary = dto.PaymentLedgerSummary,
                 CommissionPercent = dto.CommissionPercent,
                 CancelReason = dto.CancelReason,
                 CancelledByName = dto.CancelledByName,
